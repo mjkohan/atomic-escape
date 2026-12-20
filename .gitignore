@@ -1,0 +1,10 @@
+# dependencies and build output
+node_modules/
+game/dist/
+game/test-results/
+game/playwright-report/
+# QA captures (regenerate with scripts/shots.mjs)
+game/artifacts/shots*/
+*.log
+.DS_Store
+Thumbs.db

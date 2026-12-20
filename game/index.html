@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#07080b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='6' fill='%23e8c66a'/%3E%3Cg fill='none' stroke='%23e8c66a' stroke-width='3'%3E%3Cellipse cx='32' cy='32' rx='26' ry='10'/%3E%3Cellipse cx='32' cy='32' rx='26' ry='10' transform='rotate(60 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='26' ry='10' transform='rotate(120 32 32)'/%3E%3C/g%3E%3C/svg%3E" />
+    <title>Atomic Escape</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="game-canvas" aria-label="Atomic Escape"></canvas>
+      <div id="fx-overlay" aria-hidden="true"></div>
+
+      <!-- ============ in-game HUD ============ -->
+      <section id="hud" class="hidden" aria-live="polite">
+        <div class="hud-top">
+          <div class="hud-meter" id="meter">
+            <div class="meter-label"><span>کنتورِ ضدانقلاب</span><b id="meter-value">۰٪</b></div>
+            <div class="meter-track"><div class="meter-fill" id="meter-fill"></div><div class="meter-ticks"></div></div>
+          </div>
+          <div class="hud-clock">
+            <span class="clock-icon">◷</span>
+            <strong id="timer-value">۰۰:۰۰.۰</strong>
+          </div>
+        </div>
+        <div class="hud-objective" id="objective"></div>
+        <div class="hud-keys" id="keys"></div>
+        <div class="hud-stamina"><div id="stamina-fill"></div></div>
+        <div class="crosshair" id="crosshair"></div>
+        <div class="prompt hidden" id="prompt"><kbd id="prompt-key">E</kbd><span id="prompt-text"></span></div>
+        <div class="subtitle hidden" id="subtitle"><span class="speaker" id="subtitle-speaker"></span><span id="subtitle-text"></span></div>
+        <div class="toast hidden" id="toast"></div>
+        <div class="study-hint hidden" id="study-hint">«خر زدن»… کنتور در حال پایین آمدن</div>
+        <div class="locker-vents hidden" id="locker-vents"></div>
+      </section>
+
+      <!-- ============ touch controls ============ -->
+      <div id="touch-layer" class="hidden">
+        <div id="touch-stick"><div id="touch-knob"></div></div>
+        <div class="touch-hint-left">حرکت</div>
+        <div class="touch-hint-right">نگاه</div>
+        <div class="touch-buttons">
+          <button id="btn-study" class="tbtn tbtn-study" type="button">خر زدن</button>
+          <button id="btn-interact" class="tbtn tbtn-interact" type="button">تعامل</button>
+          <button id="btn-sprint" class="tbtn tbtn-sprint" type="button">دویدن</button>
+          <button id="btn-flash" class="tbtn tbtn-flash" type="button" aria-label="چراغ‌قوه">🔦</button>
+        </div>
+        <button id="btn-pause" class="tbtn tbtn-pause" type="button" aria-label="مکث">❚❚</button>
+      </div>
+
+      <!-- ============ screens ============ -->
+      <section id="screen-loading" class="screen">
+        <div class="panel center">
+          <div class="atom"></div>
+          <p class="loading-text">در حال بیدار شدن…</p>
+          <div class="progress"><div id="load-bar"></div></div>
+        </div>
+      </section>
+
+      <section id="screen-menu" class="screen hidden">
+        <div class="menu-wrap">
+          <header class="title-block">
+            <div class="atom small"></div>
+            <h1 class="game-title" dir="ltr">ATOMIC <span>ESCAPE</span></h1>
+            <p class="game-subtitle">فرار از دبیرستان انرژی اتمی</p>
+            <p class="tagline">ساعت <b>۱۲:۰۰</b> نیمه‌شب. سر کلاس خوابت برد… و حالا مدرسه خالی است. تقریباً.</p>
+          </header>
+          <nav class="menu-buttons">
+            <button class="btn primary" data-action="to-select" type="button">شروع بازی</button>
+            <button class="btn" data-action="to-help" type="button">راهنما</button>
+            <button class="btn" data-action="to-settings" type="button">تنظیمات</button>
+            <button class="btn" data-action="to-records" type="button">رکوردها</button>
+          </nav>
+          <footer class="menu-foot">
+            <div>برای فارغ‌التحصیلان دبیرستان انرژی اتمی</div>
+            <a class="creator" href="https://t.me/lilatomic" target="_blank" rel="noopener">سازنده: <span dir="ltr">@lilatomic</span></a>
+          </footer>
+        </div>
+      </section>
+
+      <section id="screen-select" class="screen hidden">
+        <div class="panel wide">
+          <h2>انتخاب دشمن‌ها</h2>
+          <p class="muted">چه کسی امشب در راهروها پرسه بزند؟ (دشمن‌های بیشتر در به‌روزرسانی‌های بعدی)</p>
+          <div class="enemy-grid" id="enemy-grid"></div>
+          <div class="row-buttons">
+            <button class="btn primary" data-action="start" id="btn-start" type="button">بیدار شو</button>
+            <button class="btn ghost" data-action="to-menu" type="button">بازگشت</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-help" class="screen hidden">
+        <div class="panel wide">
+          <h2>راهنما</h2>
+          <ol class="steps">
+            <li>در کلاس بیدار می‌شوی. ساعت ۱۲ شب است.</li>
+            <li>کلید دفتر <b>آقای صدیق</b> را پیدا کن.</li>
+            <li>وارد دفترش شو و <b>کلید در خروجی</b> را بردار.</li>
+            <li>از <b>جمشید</b> دوری کن؛ او دنبالت است.</li>
+            <li>در خروجی سرسرا را باز کن و از <b>حیاط</b> فرار کن.</li>
+          </ol>
+          <div class="help-cols">
+            <div>
+              <h3>کنتورِ ضدانقلاب</h3>
+              <p>با گذشت زمان و نزدیک شدن جمشید بالا می‌رود. هرچه بالاتر باشد جمشید <b>سریع‌تر</b> و صدایش <b>بلندتر</b> است. در ۱۰۰٪ دقیقاً می‌داند کجایی!</p>
+              <p><b>«خر زدن»</b> را نگه دار تا کنتور پایین بیاید؛ ولی در این حالت نمی‌توانی حرکت کنی.</p>
+            </div>
+            <div>
+              <h3>کنترل‌ها</h3>
+              <table class="keys">
+                <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>حرکت</td></tr>
+                <tr><td>ماوس</td><td>نگاه کردن</td></tr>
+                <tr><td><kbd>Shift</kbd></td><td>دویدن (پرسروصدا)</td></tr>
+                <tr><td><kbd>E</kbd></td><td>تعامل / کمد / در / کلید</td></tr>
+                <tr><td><kbd>Q</kbd></td><td>خر زدن (نگه دار)</td></tr>
+                <tr><td><kbd>F</kbd></td><td>چراغ‌قوه</td></tr>
+                <tr><td><kbd>Esc</kbd></td><td>مکث</td></tr>
+              </table>
+            </div>
+          </div>
+          <p class="muted">نکته: دویدن و چراغ‌قوهٔ روشن تو را راحت‌تر لو می‌دهند. اگر جمشید ببیند داخل کمد رفتی، سراغ همان کمد می‌آید.</p>
+          <div class="row-buttons"><button class="btn ghost" data-action="back" type="button">بازگشت</button></div>
+        </div>
+      </section>
+
+      <section id="screen-settings" class="screen hidden">
+        <div class="panel">
+          <h2>تنظیمات</h2>
+          <label class="field"><span>حساسیت ماوس / لمس</span><input id="set-sens" type="range" min="0.3" max="2.5" step="0.05" /><output id="set-sens-out"></output></label>
+          <label class="field"><span>صدا</span><input id="set-vol" type="range" min="0" max="1" step="0.05" /><output id="set-vol-out"></output></label>
+          <label class="field"><span>کیفیت گرافیک</span>
+            <select id="set-quality">
+              <option value="low">پایین (موبایل)</option>
+              <option value="medium">متوسط</option>
+              <option value="high">بالا</option>
+            </select>
+          </label>
+          <label class="field check"><input id="set-invert" type="checkbox" /><span>معکوس کردن محور عمودی</span></label>
+          <p class="muted small">تغییر کیفیت از دست بعدی اعمال می‌شود.</p>
+          <div class="row-buttons"><button class="btn ghost" data-action="back" type="button">بازگشت</button></div>
+        </div>
+      </section>
+
+      <section id="screen-records" class="screen hidden">
+        <div class="panel">
+          <h2>رکوردها</h2>
+          <div id="records-stats" class="stats"></div>
+          <table class="records" id="records-table"></table>
+          <div class="row-buttons">
+            <button class="btn ghost" data-action="clear-records" type="button">پاک کردن</button>
+            <button class="btn ghost" data-action="back" type="button">بازگشت</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-pause" class="screen hidden dim">
+        <div class="panel">
+          <h2>مکث</h2>
+          <nav class="menu-buttons">
+            <button class="btn primary" data-action="resume" type="button">ادامه</button>
+            <button class="btn" data-action="to-settings" type="button">تنظیمات</button>
+            <button class="btn" data-action="to-help" type="button">راهنما</button>
+            <button class="btn" data-action="restart" type="button">شروع دوباره</button>
+            <button class="btn ghost" data-action="quit" type="button">منوی اصلی</button>
+          </nav>
+        </div>
+      </section>
+
+      <section id="screen-caught" class="screen hidden">
+        <div class="caught-wrap">
+          <div class="caught-text" id="caught-text">دولتی میخورم</div>
+          <p class="caught-sub" id="caught-sub"></p>
+          <div class="row-buttons caught-buttons">
+            <button class="btn primary" data-action="restart" type="button">دوباره</button>
+            <button class="btn ghost" data-action="quit" type="button">منوی اصلی</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-victory" class="screen hidden">
+        <div class="panel center">
+          <div class="snow-ico">❄</div>
+          <h2>فرار کردی!</h2>
+          <p class="muted">برف می‌بارد و مدرسه پشت سرت در تاریکی فرو می‌رود.</p>
+          <div class="victory-time"><span>زمان</span><strong id="victory-time"></strong></div>
+          <div class="victory-best" id="victory-best"></div>
+          <table class="records" id="victory-table"></table>
+          <div class="row-buttons">
+            <button class="btn primary" data-action="restart" type="button">دوباره</button>
+            <button class="btn ghost" data-action="quit" type="button">منوی اصلی</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="rotate-hint" class="hidden"><div>📱↻</div><p>برای بازی، گوشی را افقی بگیر.</p></div>
+      <div id="click-to-play" class="hidden">برای ادامه کلیک کن</div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
