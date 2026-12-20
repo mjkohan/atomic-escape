@@ -8,3 +8,4 @@ game/artifacts/shots*/
 *.log
 .DS_Store
 Thumbs.db
+*.blend1
