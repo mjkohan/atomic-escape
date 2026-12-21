@@ -196,6 +196,7 @@ export class UI {
 
   /** Put text.json strings into the static HUD and end screens. */
   private applyText(): void {
+    $('#app-version').textContent = `v${__APP_VERSION__}`;
     $('#meter .meter-label span').textContent = TEXT.hud.meterLabel;
     $('#study-hint').textContent = TEXT.hud.studyHint;
     $('#caught-text').textContent = TEXT.catch.screenTitle;
