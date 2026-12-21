@@ -485,7 +485,10 @@ export class Level {
     this.instances.clear();
   }
 
-  private sign(text: string[], x: number, y: number, z: number, yaw: number, w: number, h: number, opts: Parameters<typeof T.textSign>[1] = {}): THREE.Mesh {
+  /** Wall sign. `grow` enlarges the board so text has room; pass 1 for signs on small surfaces. */
+  private sign(text: string[], x: number, y: number, z: number, yaw: number, w0: number, h0: number, opts: Parameters<typeof T.textSign>[1] = {}, grow = 1.3): THREE.Mesh {
+    const w = w0 * grow;
+    const h = h0 * Math.min(grow, 1.25);
     const tex = T.textSign(text, { w: Math.round(w * 400), h: Math.round(h * 400), ...opts });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
     m.position.set(x, y, z);
@@ -536,7 +539,7 @@ export class Level {
     this.place('FileCabinet', 24.45, 1.65, PI / 2, [0.5, 0.6], 1, true);
     this.place('Bookshelf', 29.6, 2.0, -PI / 2, [1.0, 0.35], 1, true);
     this.place('WallClock', 27, 0.12, 0, null, 1, false, 2.6);
-    this.sign(TEXT.signs.deskPlate, 27.0, 0.86, 3.35, 0, 0.36, 0.1, { bg: '#2b2b2b', fg: '#e8c66a' });
+    this.sign(TEXT.signs.deskPlate, 27.0, 0.86, 3.35, 0, 0.4, 0.1, { bg: '#2b2b2b', fg: '#e8c66a' }, 1);
     this.sign(TEXT.signs.officeMotto, 24.12, 2.2, 5.2, Math.PI / 2, 1.6, 0.4, { bg: '#f3efe2', fg: '#3a2a20', border: '#6b5040' });
 
     // ---------------- secretary
@@ -568,13 +571,13 @@ export class Level {
     this.sign(TEXT.signs.schoolName, 22, 2.62, 11.12, 0, 3.4, 0.5, { bg: '#123a5a', fg: '#f1e6c6', border: '#c8a85a' });
     this.place('WaterCooler', 18.5, 12.2, PI / 2, [0.4, 0.4]);
     this.place('Bench', 25.4, 16, -PI / 2, [1.6, 0.5]);
-    const exitSign = this.sign(TEXT.signs.exit, 22, 2.45, 19.86, PI, 0.6, 0.22, { bg: '#0d7a3a', fg: '#e9ffef' });
+    const exitSign = this.sign(TEXT.signs.exit, 22, 2.5, 19.86, PI, 0.6, 0.22, { bg: '#0d7a3a', fg: '#e9ffef' });
     (exitSign.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x1aff6a);
     (exitSign.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.6;
     (exitSign.material as THREE.MeshStandardMaterial).emissiveMap = (exitSign.material as THREE.MeshStandardMaterial).map;
 
     // ---------------- corridor decor
-    this.sign(TEXT.signs.silence, 11, 1.9, 8.11, 0, 1.2, 0.35, { bg: '#f5efdc', fg: '#7a1f1f', border: '#7a1f1f' });
+    this.sign(TEXT.signs.silence, 11, 2.3, 8.11, 0, 1.2, 0.35, { bg: '#f5efdc', fg: '#7a1f1f', border: '#7a1f1f' });
     this.sign(TEXT.signs.studentOfMonth, 24.8, 1.8, 10.89, PI, 1.1, 0.7, { bg: '#fffaf0', fg: '#1f3a5a', border: '#c8a040' });
     this.sign(TEXT.signs.noEntry, 28.6, 1.6, 8.11, 0, 0.7, 0.45, { bg: '#fff', fg: '#a01010', border: '#a01010' });
     this.place('NoticeBoard', 3.5, 10.85, PI, null, 1, false, 1.0);

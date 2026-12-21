@@ -287,6 +287,16 @@ export function woodPanel(size: number): PbrSet {
 }
 
 /** Flat canvas texture with Persian text (signs, posters). RTL is native to canvas when direction = 'rtl'. */
+/** Largest font size (up to `max`) at which every line fits in `maxW` pixels. */
+function fitFont(ctx: CanvasRenderingContext2D, lines: string[], max: number, maxW: number, weight: number): number {
+  let fs = max;
+  for (; fs > 10; fs -= 2) {
+    ctx.font = `${weight} ${fs}px Vazirmatn, Tahoma, sans-serif`;
+    if (lines.every((line) => ctx.measureText(line).width <= maxW)) break;
+  }
+  return fs;
+}
+
 export function textSign(
   lines: string[],
   opts: { w?: number; h?: number; bg?: string; fg?: string; border?: string; font?: number; weight?: number } = {},
@@ -305,8 +315,10 @@ export function textSign(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = opts.fg ?? '#1d2b28';
-  const fs = opts.font ?? Math.floor(hh / (lines.length + 0.6));
-  ctx.font = `${opts.weight ?? 700} ${fs}px Vazirmatn, Tahoma, sans-serif`;
+  // smaller than the line slot, then shrunk until the widest line fits inside the border
+  const weight = opts.weight ?? 700;
+  const fs = fitFont(ctx, lines, opts.font ?? Math.floor((hh / (lines.length + 1)) * 0.78), w * 0.84, weight);
+  ctx.font = `${weight} ${fs}px Vazirmatn, Tahoma, sans-serif`;
   lines.forEach((line, i) => {
     ctx.fillText(line, w / 2, (hh / (lines.length + 1)) * (i + 1));
   });
@@ -328,8 +340,10 @@ export function chalkboardTexture(lines: string[]): THREE.CanvasTexture {
   ctx.direction = 'rtl';
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(235,240,230,0.85)';
-  ctx.font = '600 44px Vazirmatn, Tahoma, sans-serif';
-  lines.forEach((line, i) => ctx.fillText(line, 980, 80 + i * 70));
+  // keep text clear of the atom drawing on the left
+  const fs = fitFont(ctx, lines, 38, 620, 600);
+  ctx.font = `600 ${fs}px Vazirmatn, Tahoma, sans-serif`;
+  lines.forEach((line, i) => ctx.fillText(line, 980, 80 + i * 66));
   ctx.strokeStyle = 'rgba(235,240,230,0.5)';
   ctx.lineWidth = 3;
   ctx.beginPath();
