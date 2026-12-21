@@ -7,13 +7,15 @@ import type { Locker } from '../world/Interactables';
 import type { NavNode } from '../world/NavGraph';
 import type { Player } from './Player';
 
-export type EnemyStateName = 'patrol' | 'investigate' | 'alert' | 'chase' | 'search' | 'hunt' | 'catch';
+export type EnemyStateName = 'wander' | 'patrol' | 'investigate' | 'alert' | 'chase' | 'search' | 'hunt' | 'catch';
 
 export interface EnemyContext {
   level: Level;
   player: Player;
   /** 0..100 Anti-Revolutionary Meter. */
   meter: number;
+  /** True once the player holds any key: until then he only wanders and talks. */
+  hunting: boolean;
   rnd: () => number;
 }
 
@@ -78,6 +80,7 @@ export class Enemy {
     if (gltf) this.setupModel(gltf);
     else this.setupProcedural();
     this.states = {
+      wander: new WanderState(),
       patrol: new PatrolState(),
       investigate: new InvestigateState(),
       alert: new AlertState(),
@@ -136,7 +139,7 @@ export class Enemy {
     this.sawHideIn = null;
     this.path = [];
     this.barkCooldown = 8 + ctx.rnd() * 6;
-    this.state = this.states.patrol;
+    this.state = ctx.hunting ? this.states.patrol : this.states.wander;
     this.stateTime = 0;
     this.state.enter(this, ctx);
     this.play('Idle', 0);
@@ -176,6 +179,7 @@ export class Enemy {
 
   /** Hear a noise at pos with the given radius. Returns true if it reacted. */
   hear(pos: THREE.Vector3, radius: number, ctx: EnemyContext): boolean {
+    if (!ctx.hunting) return false;
     const d = Math.hypot(pos.x - this.position.x, pos.z - this.position.z);
     if (d > radius * this.def.hearingMultiplier) return false;
     const n = this.state.name;
@@ -331,8 +335,18 @@ export class Enemy {
       this.lastKnownVel.copy(ctx.player.velocity);
     } else this.timeSinceSeen += dt;
 
+    // no key yet: harmless, he just wanders and talks
+    if (!ctx.hunting) {
+      if (this.state.name !== 'wander' && this.state.name !== 'catch') this.setState('wander', ctx);
+    } else if (!ctx.player.hiddenIn && (this.state.name === 'wander' || this.state.name === 'patrol')) {
+      // player holds a key: he follows and haunts them
+      this.setState('hunt', ctx);
+    } else if (this.state.name === 'wander') {
+      this.setState('patrol', ctx);
+    }
+
     // a full meter means he always knows where you are
-    if (ctx.meter >= 99.5 && !ctx.player.hiddenIn && !['chase', 'catch', 'hunt', 'alert'].includes(this.state.name)) {
+    if (ctx.hunting && ctx.meter >= 99.5 && !ctx.player.hiddenIn && !['chase', 'catch', 'hunt', 'alert'].includes(this.state.name)) {
       this.setState('hunt', ctx);
     }
 
@@ -402,6 +416,54 @@ export class Enemy {
 }
 
 // =================================================================== states
+
+/** Before the player has a key: random strolling, ignores the player, talks to himself. */
+class WanderState implements EnemyState {
+  readonly name = 'wander' as const;
+  private pause = 0;
+  private talk = 0;
+  private lastIndex = -1;
+
+  enter(e: Enemy, ctx: EnemyContext): void {
+    this.pause = 0;
+    this.talk = 3 + ctx.rnd() * 5;
+    this.pick(e, ctx);
+  }
+
+  private pick(e: Enemy, ctx: EnemyContext): void {
+    const pts = ctx.level.patrolPoints;
+    if (!pts.length) return;
+    let i = Math.floor(ctx.rnd() * pts.length);
+    if (i === this.lastIndex && pts.length > 1) i = (i + 1) % pts.length;
+    this.lastIndex = i;
+    e.goTo(pts[i], ctx);
+  }
+
+  update(e: Enemy, ctx: EnemyContext, dt: number): void {
+    this.talk -= dt;
+    if (this.talk <= 0) {
+      this.talk = 6 + ctx.rnd() * 6;
+      e.bark('patrol', ctx, true);
+    }
+    if (this.pause > 0) {
+      this.pause -= dt;
+      e.speed = 0;
+      if (this.pause <= 0) {
+        e.play('Idle');
+        this.pick(e, ctx);
+      }
+      return;
+    }
+    const left = e.steer(ctx, dt, e.def.walkSpeed);
+    if (left < 0.5 || e.stateTime > 30) {
+      this.pause = 2 + ctx.rnd() * 3;
+      e.stateTime = 0;
+      e.speed = 0;
+      if (ctx.rnd() < 0.5) e.play('Search', 0.3);
+      e.bark('patrol', ctx);
+    }
+  }
+}
 
 class PatrolState implements EnemyState {
   readonly name = 'patrol' as const;
@@ -637,7 +699,7 @@ class HuntState implements EnemyState {
       e.setState('chase', ctx);
       return;
     }
-    if (ctx.meter < 80 || ctx.player.hiddenIn) {
+    if (!ctx.hunting || ctx.player.hiddenIn) {
       e.lastKnown.copy(ctx.player.position);
       e.setState('search', ctx);
       return;

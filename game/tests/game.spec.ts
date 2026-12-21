@@ -119,6 +119,7 @@ test.describe('Atomic Escape', () => {
   test('Jamshid chases and catches: «دولتی میخورم»', async ({ page }) => {
     await startGame(page);
     await atomic(page, 'teleport', 12, 9.5, -Math.PI / 2);
+    await atomic(page, 'giveKey', 'officeKey');
     await atomic(page, 'enemyTo', 16, 9.5, 'chase');
     await page.waitForFunction(() => {
       const p = (window as unknown as { __THREE_GAME_DIAGNOSTICS__: Diag }).__THREE_GAME_DIAGNOSTICS__.phase;
@@ -128,6 +129,16 @@ test.describe('Atomic Escape', () => {
     await expect(page.locator('#caught-text')).toHaveText('دولتی میخورم');
     await page.click('#screen-caught [data-action="restart"]');
     await page.waitForFunction(() => (window as unknown as { __THREE_GAME_DIAGNOSTICS__: Diag }).__THREE_GAME_DIAGNOSTICS__.phase === 'playing');
+  });
+
+  test('without a key Jamshid only wanders and never catches', async ({ page }) => {
+    await startGame(page);
+    await atomic(page, 'teleport', 12, 9.5, -Math.PI / 2);
+    await atomic(page, 'enemyTo', 13, 9.5, 'chase');
+    await page.waitForTimeout(3000);
+    const d = await diag(page);
+    expect(d.phase).toBe('playing');
+    expect(d.enemy?.state).toBe('wander');
   });
 
   test('pause menu', async ({ page }, info) => {

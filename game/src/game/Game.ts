@@ -226,7 +226,7 @@ export class Game {
   }
 
   private ctx(): EnemyContext {
-    return { level: this.level, player: this.player, meter: this.meter, rnd: this.rnd };
+    return { level: this.level, player: this.player, meter: this.meter, hunting: this.keys.size > 0, rnd: this.rnd };
   }
 
   private pause(): void {
@@ -436,9 +436,14 @@ export class Game {
       case 'key': {
         const k = it as KeyPickup;
         k.take();
+        const firstKey = this.keys.size === 0;
         this.keys.add(k.id);
         this.audio.keyJingle();
-        this.ui.toast(`${k.label} برداشته شد`);
+        if (firstKey) {
+          this.audio.stinger();
+          this.player.addShake(0.35);
+          this.ui.toast('جمشید بو برد که کلید دستته!');
+        } else this.ui.toast(`${k.label} برداشته شد`);
         this.ui.setKeys([...this.keys].map((id) => (id === KEY_OFFICE ? 'دفتر صدیق' : 'در خروجی')));
         this.updateObjective();
         break;
