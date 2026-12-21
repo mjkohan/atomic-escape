@@ -1,5 +1,6 @@
 import { ENEMIES } from '../content/enemies';
 import { Storage, faDigits, formatTime, type Settings } from '../core/Storage';
+import { TEXT, fill } from '../content/text';
 
 export type ScreenId = 'loading' | 'menu' | 'select' | 'help' | 'settings' | 'records' | 'pause' | 'caught' | 'victory' | 'none';
 
@@ -35,6 +36,7 @@ export class UI {
       this.actions.click();
       this.handle(btn.dataset.action!);
     });
+    this.applyText();
     this.bindSettings();
     this.renderEnemies();
   }
@@ -192,10 +194,19 @@ export class UI {
     $('#records-stats').innerHTML = `<span>فرارها: <b>${faDigits(s.escapes)}</b></span><span>دولتی‌ها: <b>${faDigits(s.captures)}</b></span>`;
   }
 
+  /** Put text.json strings into the static HUD and end screens. */
+  private applyText(): void {
+    $('#meter .meter-label span').textContent = TEXT.hud.meterLabel;
+    $('#study-hint').textContent = TEXT.hud.studyHint;
+    $('#caught-text').textContent = TEXT.catch.screenTitle;
+    $('#screen-victory h2').textContent = TEXT.victory.title;
+    $('#screen-victory h2 + p').textContent = TEXT.victory.text;
+  }
+
   showVictory(time: number, rank: number): void {
     $('#victory-time').textContent = formatTime(time);
     const best = Storage.records()[0];
-    $('#victory-best').textContent = rank === 0 ? '★ رکورد جدید!' : best ? `بهترین رکورد: ${formatTime(best.time)}` : '';
+    $('#victory-best').textContent = rank === 0 ? TEXT.victory.newRecord : best ? fill(TEXT.victory.bestRecord, { time: formatTime(best.time) }) : '';
     this.recordRows($('#victory-table'), rank);
     this.show('victory');
   }

@@ -1,10 +1,14 @@
+import { TEXT } from './text';
+
+const J = TEXT.enemies.jamshid;
+
 /**
  * Enemy roster. Add a new entry here (plus its GLB and voice clips) to make
  * another enemy selectable. The game spawns one Enemy per enabled entry.
  */
 export interface VoiceLine {
   id: string;
-  /** Exact subtitle text. Do not edit the wording. */
+  /** Subtitle text, from text.json. */
   text: string;
   /** Audio file under /audio, or null for subtitle + synthesized grunt. */
   clip: string | null;
@@ -39,23 +43,24 @@ export interface EnemyDefinition {
 export const ENEMIES: EnemyDefinition[] = [
   {
     id: 'jamshid',
-    name: 'جمشید',
-    title: 'شکارچیِ شبِ مدرسه',
-    description: 'نیمه‌شب‌ها راهروها را گشت می‌زند. صدای پا را از دو کلاس آن‌طرف‌تر می‌شنود و از کمدها هم نمی‌گذرد.',
+    name: J.name,
+    title: J.title,
+    description: J.description,
     model: 'models/jamshid.glb',
     scale: 1,
-    walkSpeed: 1.45,
-    runSpeed: 3.6,
+    walkSpeed: 1.4,
+    // Below the player's sprint (4.3) even at a full meter, so he can be looped.
+    runSpeed: 3.0,
     sightRange: 15,
     sightHalfAngle: 55,
     hearingMultiplier: 1,
     catchClip: 'audio/holla.ogg',
     tint: 0x2f3236,
     voiceLines: [
-      { id: 'baghaei', text: 'آقای بقایی رو ندیدی؟', clip: 'audio/clip-a.ogg', start: 0, end: 4.2, moments: ['patrol', 'search'] },
-      { id: 'ridi', text: 'ریدی تو خودت؟', clip: 'audio/bara-man.ogg', start: 0.6, end: 3.9, moments: ['spot'] },
-      { id: 'jagh', text: 'یه جقی زدم که!', clip: 'audio/clip-b.ogg', start: 0, end: 4.5, moments: ['lost', 'patrol'] },
-      { id: 'oom', text: 'اووم آرههه', clip: 'audio/holla.ogg', start: 5, end: 9.7, moments: ['search', 'patrol'] },
+      { id: 'baghaei', text: J.voiceLines.baghaei, clip: 'audio/clip-a.ogg', start: 0, end: 4.2, moments: ['patrol', 'search'] },
+      { id: 'ridi', text: J.voiceLines.ridi, clip: 'audio/bara-man.ogg', start: 0.6, end: 3.9, moments: ['spot'] },
+      { id: 'jagh', text: J.voiceLines.jagh, clip: 'audio/clip-b.ogg', start: 0, end: 4.5, moments: ['lost', 'patrol'] },
+      { id: 'oom', text: J.voiceLines.oom, clip: 'audio/holla.ogg', start: 5, end: 9.7, moments: ['search', 'patrol'] },
     ],
   },
 ];

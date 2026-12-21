@@ -193,7 +193,7 @@ export class Enemy {
   }
 
   speedMultiplier(ctx: EnemyContext): number {
-    return 1 + (ctx.meter / 100) * 0.55;
+    return 1 + (ctx.meter / 100) * 0.3;
   }
 
   // ----------------------------------------------------------- navigation

@@ -1,0 +1,128 @@
+{
+  "_readme": "All in-game text. Edit the values, keep the keys. Words in {braces} are filled in by the game: keep them. The dev server reloads on save; run 'npm run build' for a release.",
+
+  "intro": {
+    "wakeUp": "سرکلاس کلاشلو خوابم برد... چرا کسی بیدارم نکرد؟؟"
+  },
+
+  "enemies": {
+    "jamshid": {
+      "name": "جمشید",
+      "title": "ضد انقلاب قدیمی",
+      "description": "از دوری بقایی دیوانه شده . شب ها در مدرسه گشت میزند",
+      "voiceLines": {
+        "baghaei": "آقای بقایی رو ندیدی؟",
+        "ridi": "گوش میکونی",
+        "jagh": "نه آقااااا",
+        "oom": "اووم آرههه"
+      }
+    }
+  },
+
+  "catch": {
+    "subtitle": "دولتی میخورم",
+    "screenTitle": "دولتی میخورم",
+    "screenLines": [
+      "{name} پیدایت کرد.",
+      "ما میمیریم برای آقا",
+      "زمان شاه که همه چی خوب بود"
+    ]
+  },
+
+  "prompts": {
+    "doorLocked": "قفل است — {label}",
+    "doorUnlockWithKey": "باز کردن با کلید — {label}",
+    "doorClose": "بستن در",
+    "doorOpen": "باز کردن در — {label}",
+    "lockerLeave": "بیرون آمدن از کمد",
+    "lockerHide": "پنهان شدن در کمد",
+    "keyTake": "برداشتن {label}",
+    "exitLocked": "در خروجی قفل است — کلیدش دست آقای صدیق است",
+    "exitGo": "به حیاط برو!",
+    "exitOpen": "باز کردن در خروجی",
+    "noteRead": "خواندن یادداشت"
+  },
+
+  "toasts": {
+    "doorLocked": "قفل است. کلید دفتر صدیق را پیدا کن.",
+    "doorUnlocked": "قفل باز شد",
+    "firstKey": "جمشید بو برد که کلید دستته!",
+    "keyTaken": "{label} برداشته شد",
+    "exitOpened": "هوای سرد شب… فرار کن!",
+    "officeEntered": "دفتر آقای صدیق",
+    "meterMax": "کنتور ترکید! جمشید می‌داند کجایی!"
+  },
+
+  "objectives": {
+    "findOfficeKey": "کلید دفتر آقای صدیق را پیدا کن",
+    "getExitKey": "به دفتر آقای صدیق برو و کلید در خروجی را بردار",
+    "openExit": "در خروجی سرسرا را باز کن",
+    "escapeYard": "از حیاط فرار کن! به سمت در بزرگ برو"
+  },
+
+  "keys": {
+    "office": { "pickup": "کلید دفتر صدیق", "hud": "دفتر صدیق" },
+    "exit": { "pickup": "کلید در خروجی", "hud": "در خروجی" }
+  },
+
+  "notes": {
+    "noteSpeaker": "یادداشت",
+    "note_start": "ساعت ۱۲ شب است… کلید در خروجی دست آقای صدیق است. اول کلید دفترش را پیدا کن — شاید در دفتر دبیران باشد."
+  },
+
+  "hud": {
+    "meterLabel": "کنتورِ ضدانقلاب",
+    "studyHint": "«خر زدن»… کنتور در حال پایین آمدن"
+  },
+
+  "victory": {
+    "title": "فرار کردی!",
+    "text": "برف می‌بارد و مدرسه پشت سرت در تاریکی فرو می‌رود.",
+    "newRecord": "★ رکورد جدید!",
+    "bestRecord": "بهترین رکورد: {time}"
+  },
+
+  "doors": {
+    "d_classA": "کلاس دهم ریاضی ۲",
+    "d_classB": "کلاس دهم ریاضی ۱",
+    "d_lab": "آزمایشگاه",
+    "d_office": "دفتر آقای صدیق",
+    "d_secretary": "دبیرخانه",
+    "d_classC": "کلاس یازدهم ریاضی ۳",
+    "d_prayer": "نمازخانه",
+    "d_teachers": "دفتر دبیران"
+  },
+
+  "rooms": {
+    "classA": "کلاس دهم ریاضی ۲",
+    "classB": "کلاس دهم ریاضی ۱",
+    "lab": "آزمایشگاه فیزیک",
+    "office": "دفتر آقای صدیق",
+    "secretary": "دبیرخانه",
+    "corridor": "راهرو",
+    "classC": "کلاس یازدهم ریاضی ۳",
+    "prayer": "نمازخانه و کتابخانه",
+    "lobby": "سرسرای ورودی",
+    "teachers": "دفتر دبیران",
+    "yard": "حیاط مدرسه"
+  },
+
+  "signs": {
+    "_comment": "Wall signs and chalkboards. Each line in a list is one line on the sign. Keep lines short so they fit.",
+    "boardClassA": ["عابدی نظر تو چیه", "تکلیف بگم تکلیف", "تکلیف: تمرین ۱ تا ۲۰"],
+    "boardClassB": ["حسابان — الکسیس تگزاس", "lim (sin x / x) = 1", "غایبین: ..."],
+    "boardClassC": ["شیمی — نشر الگو", "غفوریان ریدی تو خودت"],
+    "labWarning": ["⚛", "کیر تو بهمن بازرگانی"],
+    "periodicTable": ["عابدی یک شد"],
+    "deskPlate": ["آقای صدیق", "معاون انضباطی"],
+    "officeMotto": ["زینو در کمین است"],
+    "examSchedule": ["وایی زنگویی ", "چه کوصصیههه"],
+    "schoolName": ["دبیرستان انرژی اتمی"],
+    "exit": ["خروج"],
+    "silence": ["خررر زدیییییی؟"],
+    "studentOfMonth": ["با ادب ترین دانش آموز", "موسی زاده"],
+    "noEntry": ["ورود دانش‌آموزان", "به دفتر ممنوع"],
+    "bookCover": ["نشر الگو", "پایه دوازدهم"],
+    "bookPages": ["E = mc²", "تیموری", "مستقیمی", "…"]
+  }
+}

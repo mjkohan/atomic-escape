@@ -14,6 +14,7 @@ import { Player } from './Player';
 import { Enemy, type EnemyContext, type EnemyEvents } from './Enemy';
 import { ENEMIES, enemyById, type EnemyDefinition } from '../content/enemies';
 import { createSeededRandom } from '../utils/random';
+import { TEXT, fill } from '../content/text';
 
 type Phase = 'boot' | 'menu' | 'playing' | 'paused' | 'catching' | 'caught' | 'won';
 
@@ -190,7 +191,7 @@ export class Game {
     this.updateObjective();
     this.input.requestLock();
     this.ui.clickToPlay(!this.input.touchMode && document.pointerLockElement !== this.canvas);
-    window.setTimeout(() => this.ui.subtitle('', 'ساعت ۱۲ شب… چرا کسی بیدارم نکرد؟!', 3.5), 600);
+    window.setTimeout(() => this.ui.subtitle('', TEXT.intro.wakeUp, 3.5), 600);
   }
 
   private resetWorld(): void {
@@ -318,7 +319,7 @@ export class Game {
     this.catchLight.intensity = 7;
     this.player.lookAt(e.headPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.3, 0)));
     const dur = this.audio.playCatch(e.def.catchClip);
-    this.ui.subtitle(e.def.name, 'دولتی میخورم', Math.min(dur, 3.2), true);
+    this.ui.subtitle(e.def.name, TEXT.catch.subtitle, Math.min(dur, 3.2), true);
     this.player.addShake(1.0);
     Storage.bumpStat('captures');
   }
@@ -328,9 +329,9 @@ export class Game {
     this.input.releaseLock();
     this.ui.hud(false);
     this.ui.touch(false);
-    const who = this.catchBy?.def.name ?? 'جمشید';
-    const lines = [`${who} پیدایت کرد.`, 'فردا صبح، دفتر انضباطی.', 'کنتور ضدانقلاب حرف نداشت!'];
-    this.ui.showCaught(lines[Math.floor(this.rnd() * lines.length)]);
+    const who = this.catchBy?.def.name ?? TEXT.enemies.jamshid.name;
+    const lines = TEXT.catch.screenLines;
+    this.ui.showCaught(fill(lines[Math.floor(this.rnd() * lines.length)], { name: who }));
   }
 
   private win(): void {
@@ -377,21 +378,21 @@ export class Game {
     switch (it.kind) {
       case 'door': {
         const d = it as Door;
-        if (d.lockedBy && !this.keys.has(d.lockedBy)) return { text: `قفل است — ${d.label}`, locked: true };
-        if (d.lockedBy) return { text: `باز کردن با کلید — ${d.label}`, locked: false };
-        return { text: d.open ? 'بستن در' : `باز کردن در — ${d.label}`, locked: false };
+        if (d.lockedBy && !this.keys.has(d.lockedBy)) return { text: fill(TEXT.prompts.doorLocked, { label: d.label }), locked: true };
+        if (d.lockedBy) return { text: fill(TEXT.prompts.doorUnlockWithKey, { label: d.label }), locked: false };
+        return { text: d.open ? TEXT.prompts.doorClose : fill(TEXT.prompts.doorOpen, { label: d.label }), locked: false };
       }
       case 'locker': {
         const l = it as Locker;
-        return { text: this.player.hiddenIn === l ? 'بیرون آمدن از کمد' : 'پنهان شدن در کمد', locked: false };
+        return { text: this.player.hiddenIn === l ? TEXT.prompts.lockerLeave : TEXT.prompts.lockerHide, locked: false };
       }
       case 'key':
-        return { text: `برداشتن ${(it as KeyPickup).label}`, locked: false };
+        return { text: fill(TEXT.prompts.keyTake, { label: (it as KeyPickup).label }), locked: false };
       case 'exit':
-        if (!this.keys.has(KEY_EXIT)) return { text: 'در خروجی قفل است — کلیدش دست آقای صدیق است', locked: true };
-        return { text: this.level.exitDoor.open ? 'به حیاط برو!' : 'باز کردن در خروجی', locked: false };
+        if (!this.keys.has(KEY_EXIT)) return { text: TEXT.prompts.exitLocked, locked: true };
+        return { text: this.level.exitDoor.open ? TEXT.prompts.exitGo : TEXT.prompts.exitOpen, locked: false };
       case 'note':
-        return { text: 'خواندن یادداشت', locked: false };
+        return { text: TEXT.prompts.noteRead, locked: false };
     }
   }
 
@@ -404,14 +405,14 @@ export class Game {
         const d = it as Door;
         if (d.lockedBy && !this.keys.has(d.lockedBy)) {
           this.audio.lockedRattle();
-          this.ui.toast('قفل است. کلید دفتر صدیق را پیدا کن.');
+          this.ui.toast(TEXT.toasts.doorLocked);
           noise(d.focus, 6);
           return;
         }
         if (d.lockedBy) {
           d.lockedBy = null;
           this.audio.keyJingle();
-          this.ui.toast('قفل باز شد');
+          this.ui.toast(TEXT.toasts.doorUnlocked);
         }
         d.setOpen(!d.open);
         noise(d.focus, 7);
@@ -442,9 +443,9 @@ export class Game {
         if (firstKey) {
           this.audio.stinger();
           this.player.addShake(0.35);
-          this.ui.toast('جمشید بو برد که کلید دستته!');
-        } else this.ui.toast(`${k.label} برداشته شد`);
-        this.ui.setKeys([...this.keys].map((id) => (id === KEY_OFFICE ? 'دفتر صدیق' : 'در خروجی')));
+          this.ui.toast(TEXT.toasts.firstKey);
+        } else this.ui.toast(fill(TEXT.toasts.keyTaken, { label: k.label }));
+        this.ui.setKeys([...this.keys].map((id) => (id === KEY_OFFICE ? TEXT.keys.office.hud : TEXT.keys.exit.hud)));
         this.updateObjective();
         break;
       }
@@ -457,24 +458,24 @@ export class Game {
         if (!this.level.exitDoor.open) {
           this.level.exitDoor.open = true;
           this.audio.doorCreak(it.focus, true);
-          this.ui.toast('هوای سرد شب… فرار کن!');
+          this.ui.toast(TEXT.toasts.exitOpened);
           noise(it.focus, 12);
           this.updateObjective();
         }
         break;
       }
       case 'note':
-        this.ui.subtitle('یادداشت', (it as Note).text, 6);
+        this.ui.subtitle(TEXT.notes.noteSpeaker, (it as Note).text, 6);
         this.audio.pageFlip();
         break;
     }
   }
 
   private updateObjective(): void {
-    if (!this.keys.has(KEY_OFFICE) && !this.keys.has(KEY_EXIT)) this.ui.setObjective('کلید دفتر آقای صدیق را پیدا کن');
-    else if (!this.keys.has(KEY_EXIT)) this.ui.setObjective('به دفتر آقای صدیق برو و کلید در خروجی را بردار');
-    else if (!this.level.exitDoor.open) this.ui.setObjective('در خروجی سرسرا را باز کن');
-    else this.ui.setObjective('از حیاط فرار کن! به سمت در بزرگ برو');
+    if (!this.keys.has(KEY_OFFICE) && !this.keys.has(KEY_EXIT)) this.ui.setObjective(TEXT.objectives.findOfficeKey);
+    else if (!this.keys.has(KEY_EXIT)) this.ui.setObjective(TEXT.objectives.getExitKey);
+    else if (!this.level.exitDoor.open) this.ui.setObjective(TEXT.objectives.openExit);
+    else this.ui.setObjective(TEXT.objectives.escapeYard);
   }
 
   // ============================================================== update
@@ -529,7 +530,7 @@ export class Game {
 
       if (!this.officeVisited && roomAt(this.player.position.x, this.player.position.z)?.id === 'office') {
         this.officeVisited = true;
-        this.ui.toast('دفتر آقای صدیق');
+        this.ui.toast(TEXT.toasts.officeEntered);
       }
       if (this.player.position.z > this.level.winZ) this.win();
 
@@ -596,7 +597,7 @@ export class Game {
     const dec = Math.floor(this.meter / 10);
     if (dec > this.lastMeterDecile && this.meter >= 60) {
       this.audio.meterTick(this.meter);
-      if (this.meter >= 99.5) this.ui.toast('کنتور ترکید! جمشید می‌داند کجایی!');
+      if (this.meter >= 99.5) this.ui.toast(TEXT.toasts.meterMax);
     }
     this.lastMeterDecile = dec;
   }

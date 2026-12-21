@@ -6,6 +6,7 @@ import { NavGraph } from './NavGraph';
 import { Door, ExitDoor, KeyPickup, Locker, Note, type Interactable } from './Interactables';
 import * as T from './Textures';
 import { createSeededRandom } from '../utils/random';
+import { TEXT } from '../content/text';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -24,17 +25,17 @@ export interface RoomRect {
 }
 
 export const ROOMS: RoomRect[] = [
-  { id: 'classA', name: 'کلاس دهم ریاضی ۲', minX: 0, maxX: 9, minZ: 0, maxZ: 8 },
-  { id: 'classB', name: 'کلاس دهم ریاضی ۱', minX: 9, maxX: 18, minZ: 0, maxZ: 8 },
-  { id: 'lab', name: 'آزمایشگاه فیزیک', minX: 18, maxX: 24, minZ: 0, maxZ: 8 },
-  { id: 'office', name: 'دفتر آقای صدیق', minX: 24, maxX: 30, minZ: 0, maxZ: 8 },
-  { id: 'secretary', name: 'دبیرخانه', minX: 30, maxX: 36, minZ: 0, maxZ: 8 },
-  { id: 'corridor', name: 'راهرو', minX: 0, maxX: 36, minZ: 8, maxZ: 11 },
-  { id: 'classC', name: 'کلاس یازدهم ریاضی ۳', minX: 0, maxX: 9, minZ: 11, maxZ: 20 },
-  { id: 'prayer', name: 'نمازخانه و کتابخانه', minX: 9, maxX: 18, minZ: 11, maxZ: 20 },
-  { id: 'lobby', name: 'سرسرای ورودی', minX: 18, maxX: 26, minZ: 11, maxZ: 20 },
-  { id: 'teachers', name: 'دفتر دبیران', minX: 26, maxX: 36, minZ: 11, maxZ: 20 },
-  { id: 'yard', name: 'حیاط مدرسه', minX: YARD.minX, maxX: YARD.maxX, minZ: YARD.minZ, maxZ: YARD.maxZ + 3 },
+  { id: 'classA', name: TEXT.rooms.classA, minX: 0, maxX: 9, minZ: 0, maxZ: 8 },
+  { id: 'classB', name: TEXT.rooms.classB, minX: 9, maxX: 18, minZ: 0, maxZ: 8 },
+  { id: 'lab', name: TEXT.rooms.lab, minX: 18, maxX: 24, minZ: 0, maxZ: 8 },
+  { id: 'office', name: TEXT.rooms.office, minX: 24, maxX: 30, minZ: 0, maxZ: 8 },
+  { id: 'secretary', name: TEXT.rooms.secretary, minX: 30, maxX: 36, minZ: 0, maxZ: 8 },
+  { id: 'corridor', name: TEXT.rooms.corridor, minX: 0, maxX: 36, minZ: 8, maxZ: 11 },
+  { id: 'classC', name: TEXT.rooms.classC, minX: 0, maxX: 9, minZ: 11, maxZ: 20 },
+  { id: 'prayer', name: TEXT.rooms.prayer, minX: 9, maxX: 18, minZ: 11, maxZ: 20 },
+  { id: 'lobby', name: TEXT.rooms.lobby, minX: 18, maxX: 26, minZ: 11, maxZ: 20 },
+  { id: 'teachers', name: TEXT.rooms.teachers, minX: 26, maxX: 36, minZ: 11, maxZ: 20 },
+  { id: 'yard', name: TEXT.rooms.yard, minX: YARD.minX, maxX: YARD.maxX, minZ: YARD.minZ, maxZ: YARD.maxZ + 3 },
 ];
 
 export function roomAt(x: number, z: number): RoomRect | undefined {
@@ -511,9 +512,9 @@ export class Level {
       for (const z of rows) for (const x of [rx + 3.3, rx + 5.3, rx + 7.3]) this.instance('SchoolDesk', x, z, PI / 2, 0, [1.2, 0.8, 0.9]);
       this.instance('TrashBin', rx + 0.5, rz + (flip ? 8.5 : 0.5), 0, 0);
     };
-    classroom(0, 0, false, ['امتحان فیزیک — شنبه', 'فصل ۳: انرژی هسته‌ای', 'تکلیف: تمرین ۱ تا ۲۰']);
-    classroom(9, 0, false, ['حسابان — حد و پیوستگی', 'lim (sin x / x) = 1', 'غایبین: ...']);
-    classroom(0, 11, true, ['شیمی — استوکیومتری', 'یادتان نرود: فردا آزمون']);
+    classroom(0, 0, false, TEXT.signs.boardClassA);
+    classroom(9, 0, false, TEXT.signs.boardClassB);
+    classroom(0, 11, true, TEXT.signs.boardClassC);
     const ceilingLights: Array<[number, number]> = [
       [3, 4], [6, 4], [12, 4], [15, 4], [21, 4], [27, 4], [33, 4],
       [3, 15.5], [6, 15.5], [12, 15.5], [15, 15.5], [22, 15.5], [31, 15.5],
@@ -525,8 +526,8 @@ export class Level {
     for (const z of [2.5, 5.2]) this.place('TeacherDesk', 21, z, 0, [1.2, 0.6]);
     this.place('Bookshelf', 23.6, 1.2, -PI / 2, [1.0, 0.35], 1, true);
     this.place('FileCabinet', 18.45, 6.8, PI / 2, [0.5, 0.6], 1, true);
-    this.sign(['⚛', 'آزمایشگاه انرژی هسته‌ای'], 18.12, 1.9, 3.5, PI / 2, 1.4, 0.8, { bg: '#e8d23a', fg: '#151515', border: '#151515' });
-    this.sign(['جدول تناوبی عناصر'], 23.88, 1.8, 4.5, -PI / 2, 1.6, 0.9, { bg: '#dfe7ee', fg: '#203040', border: '#4a6a8a' });
+    this.sign(TEXT.signs.labWarning, 18.12, 1.9, 3.5, PI / 2, 1.4, 0.8, { bg: '#e8d23a', fg: '#151515', border: '#151515' });
+    this.sign(TEXT.signs.periodicTable, 23.88, 1.8, 4.5, -PI / 2, 1.6, 0.9, { bg: '#dfe7ee', fg: '#203040', border: '#4a6a8a' });
 
     // ---------------- Sediq's office (exit key on the desk)
     this.place('OfficeDesk', 27, 3.0, 0, [1.6, 0.8]);
@@ -535,8 +536,8 @@ export class Level {
     this.place('FileCabinet', 24.45, 1.65, PI / 2, [0.5, 0.6], 1, true);
     this.place('Bookshelf', 29.6, 2.0, -PI / 2, [1.0, 0.35], 1, true);
     this.place('WallClock', 27, 0.12, 0, null, 1, false, 2.6);
-    this.sign(['آقای صدیق', 'معاون انضباطی'], 27.0, 0.86, 3.35, 0, 0.36, 0.1, { bg: '#2b2b2b', fg: '#e8c66a' });
-    this.sign(['نظم، رمز موفقیت است'], 24.12, 2.2, 5.2, Math.PI / 2, 1.6, 0.4, { bg: '#f3efe2', fg: '#3a2a20', border: '#6b5040' });
+    this.sign(TEXT.signs.deskPlate, 27.0, 0.86, 3.35, 0, 0.36, 0.1, { bg: '#2b2b2b', fg: '#e8c66a' });
+    this.sign(TEXT.signs.officeMotto, 24.12, 2.2, 5.2, Math.PI / 2, 1.6, 0.4, { bg: '#f3efe2', fg: '#3a2a20', border: '#6b5040' });
 
     // ---------------- secretary
     this.place('OfficeDesk', 33, 3.5, 0, [1.6, 0.8]);
@@ -561,43 +562,43 @@ export class Level {
     this.place('Bookshelf', 35.6, 13.2, -PI / 2, [1.0, 0.35], 1, true);
     this.place('WaterCooler', 26.5, 19.5, PI, [0.4, 0.4]);
     this.place('NoticeBoard', 31, 19.85, PI, null, 1, false, 1.0);
-    this.sign(['برنامه امتحانات نوبت اول', 'دی‌ماه'], 33.8, 1.7, 19.88, PI, 1.0, 0.7, { bg: '#fbf6e6', fg: '#2a2a2a', border: '#8a3030' });
+    this.sign(TEXT.signs.examSchedule, 33.8, 1.7, 19.88, PI, 1.0, 0.7, { bg: '#fbf6e6', fg: '#2a2a2a', border: '#8a3030' });
 
     // ---------------- lobby
-    this.sign(['دبیرستان انرژی اتمی'], 22, 2.62, 11.12, 0, 3.4, 0.5, { bg: '#123a5a', fg: '#f1e6c6', border: '#c8a85a' });
+    this.sign(TEXT.signs.schoolName, 22, 2.62, 11.12, 0, 3.4, 0.5, { bg: '#123a5a', fg: '#f1e6c6', border: '#c8a85a' });
     this.place('WaterCooler', 18.5, 12.2, PI / 2, [0.4, 0.4]);
     this.place('Bench', 25.4, 16, -PI / 2, [1.6, 0.5]);
-    const exitSign = this.sign(['خروج'], 22, 2.45, 19.86, PI, 0.6, 0.22, { bg: '#0d7a3a', fg: '#e9ffef' });
+    const exitSign = this.sign(TEXT.signs.exit, 22, 2.45, 19.86, PI, 0.6, 0.22, { bg: '#0d7a3a', fg: '#e9ffef' });
     (exitSign.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x1aff6a);
     (exitSign.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.6;
     (exitSign.material as THREE.MeshStandardMaterial).emissiveMap = (exitSign.material as THREE.MeshStandardMaterial).map;
 
     // ---------------- corridor decor
-    this.sign(['سکوت را رعایت کنید'], 11, 1.9, 8.11, 0, 1.2, 0.35, { bg: '#f5efdc', fg: '#7a1f1f', border: '#7a1f1f' });
-    this.sign(['دانش‌آموز ممتاز ماه', '— المپیاد فیزیک —'], 24.8, 1.8, 10.89, PI, 1.1, 0.7, { bg: '#fffaf0', fg: '#1f3a5a', border: '#c8a040' });
-    this.sign(['ورود دانش‌آموزان', 'به دفتر ممنوع'], 28.6, 1.6, 8.11, 0, 0.7, 0.45, { bg: '#fff', fg: '#a01010', border: '#a01010' });
+    this.sign(TEXT.signs.silence, 11, 1.9, 8.11, 0, 1.2, 0.35, { bg: '#f5efdc', fg: '#7a1f1f', border: '#7a1f1f' });
+    this.sign(TEXT.signs.studentOfMonth, 24.8, 1.8, 10.89, PI, 1.1, 0.7, { bg: '#fffaf0', fg: '#1f3a5a', border: '#c8a040' });
+    this.sign(TEXT.signs.noEntry, 28.6, 1.6, 8.11, 0, 0.7, 0.45, { bg: '#fff', fg: '#a01010', border: '#a01010' });
     this.place('NoticeBoard', 3.5, 10.85, PI, null, 1, false, 1.0);
     this.place('WallClock', 18.5, 8.12, 0, null, 1, false, 2.55);
     this.place('TrashBin', 34.8, 10.6, 0, null);
 
     // room name plates above each door (corridor side)
     const plates: Array<[string, number, number, number]> = [
-      ['کلاس دهم ریاضی ۲', 6.5, 8.11, 0], ['کلاس دهم ریاضی ۱', 15.5, 8.11, 0], ['آزمایشگاه', 21.5, 8.11, 0],
-      ['دفتر آقای صدیق', 27.5, 8.11, 0], ['دبیرخانه', 33.5, 8.11, 0],
-      ['کلاس یازدهم ریاضی ۳', 6.5, 10.89, PI], ['نمازخانه', 12.5, 10.89, PI], ['دفتر دبیران', 29.5, 10.89, PI],
+      [TEXT.doors.d_classA, 6.5, 8.11, 0], [TEXT.doors.d_classB, 15.5, 8.11, 0], [TEXT.doors.d_lab, 21.5, 8.11, 0],
+      [TEXT.doors.d_office, 27.5, 8.11, 0], [TEXT.doors.d_secretary, 33.5, 8.11, 0],
+      [TEXT.doors.d_classC, 6.5, 10.89, PI], [TEXT.doors.d_prayer, 12.5, 10.89, PI], [TEXT.doors.d_teachers, 29.5, 10.89, PI],
     ];
     for (const [t, x, z, r] of plates) this.sign([t], x, 2.42, z, r, 0.9, 0.22, { bg: '#1d3b33', fg: '#f3ead2' });
 
     // ---------------- doors
     const doorDefs: Array<[string, string, number, number, number, string | null]> = [
-      ['d_classA', 'کلاس دهم ریاضی ۲', 6.5, 8, 0, null],
-      ['d_classB', 'کلاس دهم ریاضی ۱', 15.5, 8, 0, null],
-      ['d_lab', 'آزمایشگاه', 21.5, 8, 0, null],
-      ['d_office', 'دفتر آقای صدیق', 27.5, 8, 0, KEY_OFFICE],
-      ['d_secretary', 'دبیرخانه', 33.5, 8, 0, null],
-      ['d_classC', 'کلاس یازدهم ریاضی ۳', 6.5, 11, PI, null],
-      ['d_prayer', 'نمازخانه', 12.5, 11, PI, null],
-      ['d_teachers', 'دفتر دبیران', 29.5, 11, PI, null],
+      ['d_classA', TEXT.doors.d_classA, 6.5, 8, 0, null],
+      ['d_classB', TEXT.doors.d_classB, 15.5, 8, 0, null],
+      ['d_lab', TEXT.doors.d_lab, 21.5, 8, 0, null],
+      ['d_office', TEXT.doors.d_office, 27.5, 8, 0, KEY_OFFICE],
+      ['d_secretary', TEXT.doors.d_secretary, 33.5, 8, 0, null],
+      ['d_classC', TEXT.doors.d_classC, 6.5, 11, PI, null],
+      ['d_prayer', TEXT.doors.d_prayer, 12.5, 11, PI, null],
+      ['d_teachers', TEXT.doors.d_teachers, 29.5, 11, PI, null],
     ];
     for (const [id, label, x, z, yaw, lock] of doorDefs) this.addDoor(id, label, x, z, yaw, lock);
 
@@ -626,11 +627,11 @@ export class Level {
       [30.4, 0.79, 15.4], [16.6, 0.79, 12.5], [33.0, 0.79, 3.4],
     ];
     const spot = officeKeySpots[Math.floor(this.rnd() * officeKeySpots.length)];
-    this.addKey(KEY_OFFICE, 'کلید دفتر صدیق', spot[0], spot[1], spot[2], 0xffc04a);
-    this.addKey(KEY_EXIT, 'کلید در خروجی', 27.3, 0.79, 3.1, 0xff4a3a);
+    this.addKey(KEY_OFFICE, TEXT.keys.office.pickup, spot[0], spot[1], spot[2], 0xffc04a);
+    this.addKey(KEY_EXIT, TEXT.keys.exit.pickup, 27.3, 0.79, 3.1, 0xff4a3a);
 
     // ---------------- notes (lore / hints)
-    this.addNote('note_start', 'ساعت ۱۲ شب است… کلید در خروجی دست آقای صدیق است. اول کلید دفترش را پیدا کن — شاید در دفتر دبیران باشد.', 3.3, 0.8, 3.8);
+    this.addNote('note_start', TEXT.notes.note_start, 3.3, 0.8, 3.8);
 
     // patrol points
     const pp: Array<[number, number]> = [

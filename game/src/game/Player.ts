@@ -3,6 +3,7 @@ import type { CollisionWorld } from '../world/Collision';
 import type { Locker } from '../world/Interactables';
 import type { Input } from '../core/Input';
 import { textSign } from '../world/Textures';
+import { TEXT } from '../content/text';
 
 const EYE = 1.62;
 const RADIUS = 0.3;
@@ -86,8 +87,8 @@ export class Player {
   }
   private buildBook(): THREE.Group {
     const g = new THREE.Group();
-    const cover = textSign(['فیزیک ۳', 'پایه دوازدهم'], { w: 256, h: 340, bg: '#2a5a8a', fg: '#f4e9c8', border: '#d8c070' });
-    const pages = textSign(['E = mc²', 'قانون پایستگی', 'انرژی هسته‌ای', '…'], { w: 340, h: 256, bg: '#f2ecda', fg: '#333', font: 34, weight: 500 });
+    const cover = textSign(TEXT.signs.bookCover, { w: 256, h: 340, bg: '#2a5a8a', fg: '#f4e9c8', border: '#d8c070' });
+    const pages = textSign(TEXT.signs.bookPages, { w: 340, h: 256, bg: '#f2ecda', fg: '#333', font: 34, weight: 500 });
     const left = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.23, 0.01), [
       new THREE.MeshStandardMaterial({ color: 0xeeeeee }),
       new THREE.MeshStandardMaterial({ color: 0xeeeeee }),
@@ -168,7 +169,7 @@ export class Player {
       const wantSprint = input.sprint && input.move.y > 0.2 && this.stamina > 0.05;
       this.sprinting = wantSprint;
       speed = wantSprint ? SPRINT : WALK;
-      if (wantSprint) this.stamina = Math.max(0, this.stamina - dt / 6);
+      if (wantSprint) this.stamina = Math.max(0, this.stamina - dt / 8);
       else this.stamina = Math.min(1, this.stamina + dt / 9);
     } else {
       this.sprinting = false;
