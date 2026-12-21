@@ -26,6 +26,8 @@ export class Player {
   /** 0..1 how far the book is raised. */
   studyBlend = 0;
   stamina = 1;
+  /** When true, stamina stays full (set per run from the enemy select screen). */
+  infiniteStamina = false;
   sprinting = false;
   /** Radius (m) of the noise made this frame; the AI listens to it. */
   noise = 0;
@@ -176,6 +178,7 @@ export class Player {
       speed = STUDY_SPEED;
       this.stamina = Math.min(1, this.stamina + dt / 7);
     }
+    if (this.infiniteStamina) this.stamina = 1;
 
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);

@@ -6,12 +6,16 @@ export interface Settings {
   quality: Quality;
   invertY: boolean;
   enemies: string[];
+  /** Cheat: sprint never runs out. Runs played with it are marked in the records. */
+  infiniteStamina: boolean;
 }
 
 export interface RunRecord {
   time: number;
   date: string;
   enemies: string[];
+  /** True when the run used infinite stamina. */
+  infiniteStamina?: boolean;
 }
 
 export interface Stats {
@@ -59,7 +63,7 @@ function defaultQuality(): Quality {
 
 export const Storage = {
   loadSettings(): Settings {
-    return read<Settings>(KEY_SETTINGS, { sensitivity: 1, volume: 0.9, quality: defaultQuality(), invertY: false, enemies: ['jamshid'] });
+    return read<Settings>(KEY_SETTINGS, { sensitivity: 1, volume: 0.9, quality: defaultQuality(), invertY: false, enemies: ['jamshid'], infiniteStamina: false });
   },
   saveSettings(s: Settings): void {
     write(KEY_SETTINGS, s);

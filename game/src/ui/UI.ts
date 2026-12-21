@@ -38,6 +38,7 @@ export class UI {
     });
     this.applyText();
     this.bindSettings();
+    this.bindRunOptions();
     this.renderEnemies();
   }
 
@@ -143,6 +144,16 @@ export class UI {
     ($('#btn-start') as HTMLButtonElement).disabled = this.selected.size === 0;
   }
 
+  // --------------------------------------------------------- run options
+  private bindRunOptions(): void {
+    const inf = $<HTMLInputElement>('#opt-infinite-stamina');
+    inf.checked = this.settings.infiniteStamina;
+    inf.addEventListener('change', () => {
+      this.settings.infiniteStamina = inf.checked;
+      Storage.saveSettings(this.settings);
+    });
+  }
+
   // ------------------------------------------------------------ settings
   private bindSettings(): void {
     const sens = $<HTMLInputElement>('#set-sens');
@@ -178,12 +189,13 @@ export class UI {
       table.innerHTML = '<tr><td class="muted">هنوز کسی فرار نکرده…</td></tr>';
       return;
     }
-    table.innerHTML = '<tr><th>رتبه</th><th>زمان</th><th>تاریخ</th></tr>';
+    table.innerHTML = `<tr><th>رتبه</th><th>زمان</th><th>تاریخ</th><th>${TEXT.records.modeHeader}</th></tr>`;
     list.slice(0, 5).forEach((r, i) => {
       const tr = document.createElement('tr');
       if (i === highlight) tr.className = 'me';
       const date = new Date(r.date);
-      tr.innerHTML = `<td>${faDigits(i + 1)}</td><td>${formatTime(r.time)}</td><td>${date.toLocaleDateString('fa-IR')}</td>`;
+      tr.innerHTML = `<td>${faDigits(i + 1)}</td><td>${formatTime(r.time)}</td><td>${date.toLocaleDateString('fa-IR')}</td><td class="mode"></td>`;
+      if (r.infiniteStamina) tr.querySelector('.mode')!.textContent = TEXT.records.infiniteStamina;
       table.appendChild(tr);
     });
   }
@@ -197,6 +209,7 @@ export class UI {
   /** Put text.json strings into the static HUD and end screens. */
   private applyText(): void {
     $('#app-version').textContent = `v${__APP_VERSION__}`;
+    $('#opt-infinite-stamina-label').textContent = TEXT.options.infiniteStamina;
     $('#meter .meter-label span').textContent = TEXT.hud.meterLabel;
     $('#study-hint').textContent = TEXT.hud.studyHint;
     $('#caught-text').textContent = TEXT.catch.screenTitle;

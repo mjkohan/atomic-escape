@@ -292,6 +292,7 @@ table.records { width: 100%; border-collapse: collapse; margin-top: 10px; }
 table.records th, table.records td { padding: 7px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); text-align: right; }
 table.records th { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
 table.records tr.me td { color: var(--brass); font-weight: 900; }
+table.records td.mode { color: var(--muted); font-size: 0.8rem; }
 .stats { display: flex; gap: 18px; color: var(--muted); }
 .stats b { color: var(--ink); }
 

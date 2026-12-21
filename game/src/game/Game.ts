@@ -173,6 +173,7 @@ export class Game {
     });
 
     this.player.spawn(this.level.playerStart, this.level.playerStartYaw);
+    this.player.infiniteStamina = this.settings.infiniteStamina;
     this.meter = METER_START;
     this.runTime = 0;
     this.keys.clear();
@@ -343,7 +344,7 @@ export class Game {
     this.ui.hud(false);
     this.ui.touch(false);
     Storage.bumpStat('escapes');
-    const rank = Storage.addRecord({ time: this.runTime, date: new Date().toISOString(), enemies: this.selectedEnemies });
+    const rank = Storage.addRecord({ time: this.runTime, date: new Date().toISOString(), enemies: this.selectedEnemies, infiniteStamina: this.player.infiniteStamina });
     this.ui.showVictory(this.runTime, rank);
   }
 
