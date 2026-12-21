@@ -50,7 +50,7 @@ export const ENEMIES: EnemyDefinition[] = [
     scale: 1,
     walkSpeed: 1.4,
     // Below the player's sprint (4.3) even at a full meter, so he can be looped.
-    runSpeed: 3.0,
+    runSpeed: 2.5,
     sightRange: 15,
     sightHalfAngle: 55,
     hearingMultiplier: 1,

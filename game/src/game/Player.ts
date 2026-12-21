@@ -8,7 +8,7 @@ import { TEXT } from '../content/text';
 const EYE = 1.62;
 const RADIUS = 0.3;
 const WALK = 2.3;
-const SPRINT = 4.3;
+const SPRINT = 5;
 const STUDY_SPEED = 0;
 
 export interface PlayerEvents {
