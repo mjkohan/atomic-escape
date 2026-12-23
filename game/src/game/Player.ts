@@ -4,12 +4,21 @@ import type { Locker } from '../world/Interactables';
 import type { Input } from '../core/Input';
 import { textSign } from '../world/Textures';
 import { TEXT } from '../content/text';
+import { buildPhone } from '../world/phoneModel';
 
 const EYE = 1.62;
 const RADIUS = 0.3;
 const WALK = 2.3;
 const SPRINT = 5;
 const STUDY_SPEED = 0;
+
+/** What the player lights the way with. */
+export type LightDevice = 'none' | 'torch' | 'phone';
+
+const LIGHTS = {
+  torch: { color: 0xfff1d6, intensity: 26, distance: 22, angle: Math.PI / 7.5 },
+  phone: { color: 0xe6efff, intensity: 13, distance: 19, angle: Math.PI / 5.6 },
+};
 
 export interface PlayerEvents {
   footstep(sprinting: boolean, surface: 'tile' | 'snow'): void;
@@ -34,6 +43,9 @@ export class Player {
   frozen = false;
   readonly flashlight: THREE.SpotLight;
   flashlightOn = true;
+  private device: LightDevice = 'torch';
+  private readonly phone: THREE.Group;
+  private readonly phoneHand = new THREE.MeshBasicMaterial({ color: 0x4a3226 });
   private bobPhase = 0;
   private stepAccum = 0;
   private readonly viewmodel = new THREE.Group();
@@ -48,7 +60,7 @@ export class Player {
     private readonly events: PlayerEvents,
     shadows: boolean,
   ) {
-    this.flashlight = new THREE.SpotLight(0xfff1d6, 26, 22, Math.PI / 7.5, 0.45, 1.6);
+    this.flashlight = new THREE.SpotLight(LIGHTS.torch.color, LIGHTS.torch.intensity, LIGHTS.torch.distance, LIGHTS.torch.angle, 0.45, 1.6);
     this.flashlight.castShadow = shadows;
     this.flashlight.shadow.mapSize.set(512, 512);
     this.flashlight.shadow.bias = -0.0005;
@@ -59,7 +71,51 @@ export class Player {
     camera.add(this.viewmodel);
     this.torch = this.buildTorch();
     this.book = this.buildBook();
-    this.viewmodel.add(this.torch, this.book);
+    this.phone = this.buildHeldPhone();
+    this.viewmodel.add(this.torch, this.phone, this.book);
+  }
+
+  /** Swap the held light. A new device starts switched on. */
+  setLightDevice(device: LightDevice): void {
+    this.device = device;
+    this.flashlightOn = device !== 'none';
+    if (device === 'none') return;
+    const l = LIGHTS[device];
+    this.flashlight.color.setHex(l.color);
+    this.flashlight.intensity = l.intensity;
+    this.flashlight.distance = l.distance;
+    this.flashlight.angle = l.angle;
+  }
+
+  get lightDevice(): LightDevice {
+    return this.device;
+  }
+
+  /** True while the light shines into the world (not inside a locker). */
+  get lightActive(): boolean {
+    return this.flashlightOn && !this.hiddenIn;
+  }
+
+  private buildHeldPhone(): THREE.Group {
+    const g = buildPhone();
+    // unlit: the phone's own light starts this close to the hand and would burn it white
+    const skin = this.phoneHand;
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.035, 14, 10), skin);
+    palm.scale.set(1.25, 1.3, 0.6);
+    palm.position.set(0.012, -0.075, -0.018);
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.045, 4, 10), skin);
+    thumb.position.set(0.04, -0.035, 0.006);
+    thumb.rotation.z = 0.35;
+    g.add(palm, thumb);
+    for (let i = 0; i < 3; i++) {
+      const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.02, 4, 8), skin);
+      f.position.set(-0.04, -0.02 - i * 0.021, 0.001);
+      f.rotation.z = Math.PI / 2.4;
+      g.add(f);
+    }
+    g.rotation.set(-0.35, -0.25, 0.06);
+    g.scale.setScalar(0.75);
+    return g;
   }
 
   private buildTorch(): THREE.Group {
@@ -111,7 +167,7 @@ export class Player {
     return g;
   }
 
-  spawn(pos: THREE.Vector3, yaw: number): void {
+  spawn(pos: THREE.Vector3, yaw: number, device: LightDevice = 'torch'): void {
     this.position.copy(pos);
     this.velocity.set(0, 0, 0);
     this.yaw = yaw;
@@ -123,11 +179,14 @@ export class Player {
     this.frozen = false;
     this.lookOverride.active = false;
     this.lookOverride.weight = 0;
-    this.flashlightOn = true;
+    this.setLightDevice(device);
   }
 
-  toggleFlashlight(): void {
+  /** Returns false when there is no light to toggle. */
+  toggleFlashlight(): boolean {
+    if (this.device === 'none') return false;
     this.flashlightOn = !this.flashlightOn;
+    return true;
   }
 
   addShake(v: number): void {
@@ -246,14 +305,19 @@ export class Player {
     this.camera.rotation.set(pitch + sy, yaw + sx, bobX * 0.15, 'YXZ');
 
     // viewmodel: torch sways; book rises while studying
-    this.torch.visible = !this.hiddenIn;
+    this.torch.visible = !this.hiddenIn && this.device === 'torch';
+    this.phone.visible = !this.hiddenIn && this.device === 'phone';
+    this.phone.position.set(0.17 + bobX * 0.4, -0.15 + bobY * 0.4, -0.34);
     this.torch.position.set(0.16 + bobX * 0.4, -0.16 + bobY * 0.4 - this.studyBlend * 0.2, -0.36);
     this.book.visible = this.studyBlend > 0.02;
     this.book.position.set(0, -0.6 + this.studyBlend * 0.42, -0.4);
     this.book.rotation.x = -0.35 + Math.sin(time * 1.3) * 0.02;
-    this.flashlight.visible = this.flashlightOn && !this.hiddenIn;
+    this.flashlight.visible = this.lightActive;
     const lens = this.torch.getObjectByName('lens') as THREE.Mesh | undefined;
     if (lens) (lens.material as THREE.MeshBasicMaterial).color.setHex(this.flashlightOn ? 0xfff3d0 : 0x222222);
+    const screen = this.phone.getObjectByName('screen') as THREE.Mesh | undefined;
+    if (screen) (screen.material as THREE.MeshBasicMaterial).color.setScalar(this.flashlightOn ? 1 : 0.06);
+    this.phoneHand.color.setHex(this.flashlightOn ? 0x4a3226 : 0x050403);
   }
 
   hide(locker: Locker): void {

@@ -7,18 +7,36 @@ import { loadGltf, PropLibrary } from '../core/Assets';
 import { Storage, type Settings } from '../core/Storage';
 import { AudioSystem } from '../audio/AudioSystem';
 import { UI } from '../ui/UI';
-import { Level, KEY_EXIT, KEY_OFFICE, roomAt, type Quality } from '../world/Level';
+import { Level, KEY_EXIT, KEY_OFFICE, roomAt, type LightingName, type Quality } from '../world/Level';
 import { setTextureAnisotropy } from '../world/Textures';
 import type { Door, Interactable, KeyPickup, Locker, Note } from '../world/Interactables';
 import { Player } from './Player';
 import { Enemy, type EnemyContext, type EnemyEvents } from './Enemy';
-import { ENEMIES, enemyById, type EnemyDefinition } from '../content/enemies';
+import { Npc } from './Npc';
+import { ENEMIES, YAZDAN, enemyById, type EnemyDefinition } from '../content/enemies';
+import { pickSegment, type VoiceSegment } from '../audio/voiceSegments';
 import { createSeededRandom } from '../utils/random';
 import { TEXT, fill } from '../content/text';
 
 type Phase = 'boot' | 'menu' | 'playing' | 'paused' | 'catching' | 'caught' | 'won';
 
 const METER_START = 12;
+
+/** Exposure counter rates in phone mode, in percent per second. */
+const EXPOSURE = { light: 3, nearEnemy: 4, transfer: 6, dark: -7 };
+/** Yazdan talks when the player is this close (m); walking further than TRANSFER_RANGE cancels the transfer. */
+const NPC_TALK_RANGE = 5;
+const TRANSFER_RANGE = 3.2;
+
+/** Fog and sky per lighting. Density is multiplied by the quality's base density. */
+const ATMOSPHERE: Record<LightingName, { sky: number; fog: number; density: number }> = {
+  normal: { sky: 0x05070c, fog: 0x06080d, density: 1 },
+  bright: { sky: 0x141d30, fog: 0x182236, density: 0.35 },
+  blackout: { sky: 0x010102, fog: 0x010102, density: 1 },
+};
+
+/** Yazdan's side of the deal: not met, asked for music, receiving it, key handed over. */
+type DealStage = 'idle' | 'asked' | 'transfer' | 'done';
 
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -60,6 +78,15 @@ export class Game {
   private selectedEnemies: string[] = ['jamshid'];
   private readonly maxDpr: number;
   private flickerSoundTimer = 2;
+  private yazdan!: Npc;
+  private hasPhone = false;
+  private deal: DealStage = 'idle';
+  private transferTime = 0;
+  private transferDuration = 1;
+  private npcTalkTimer = 0;
+  private readonly lastSegment = new Map<string, VoiceSegment>();
+  private readonly fog: THREE.FogExp2;
+  private readonly fogDensity: number;
   private readonly catchLight = new THREE.PointLight(0xff5a3a, 0, 4, 2);
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -69,7 +96,9 @@ export class Game {
     this.renderer = createRenderer(canvas, this.quality);
     setTextureAnisotropy(Math.min(this.quality === 'low' ? 2 : 8, this.renderer.capabilities.getMaxAnisotropy()));
     this.scene.background = new THREE.Color(0x05070c);
-    this.scene.fog = new THREE.FogExp2(0x06080d, this.quality === 'low' ? 0.05 : 0.038);
+    this.fogDensity = this.quality === 'low' ? 0.05 : 0.038;
+    this.fog = new THREE.FogExp2(0x06080d, this.fogDensity);
+    this.scene.fog = this.fog;
     this.scene.add(this.camera, this.catchLight);
     this.input = new Input(canvas);
     this.input.sensitivity = this.settings.sensitivity;
@@ -106,25 +135,31 @@ export class Game {
     }
     this.ui.setLoading(0.1);
     let propsP = 0;
-    let charP = 0;
-    const progress = () => this.ui.setLoading(0.1 + propsP * 0.35 + charP * 0.45);
-    const [propsGltf] = await Promise.all([
+    const charP = new Map<string, number>();
+    const charTotal = ENEMIES.length + 1;
+    const progress = () => this.ui.setLoading(0.1 + propsP * 0.35 + ([...charP.values()].reduce((a, b) => a + b, 0) / charTotal) * 0.45);
+    const loadCharacter = (id: string, model: string) =>
+      loadGltf(model, (p) => {
+        charP.set(id, p);
+        progress();
+      });
+    const [propsGltf, yazdanGltf] = await Promise.all([
       loadGltf('models/props.glb', (p) => {
         propsP = p;
         progress();
       }),
+      loadCharacter(YAZDAN.id, YAZDAN.model),
       ...ENEMIES.map(async (def) => {
-        const g = await loadGltf(def.model, (p) => {
-          charP = p;
-          progress();
-        });
-        this.enemyGltf.set(def.id, g);
+        this.enemyGltf.set(def.id, await loadCharacter(def.id, def.model));
       }),
     ]);
     const props = new PropLibrary(propsGltf);
     this.level = new Level(props, this.quality, this.seed);
     this.level.build();
     this.scene.add(this.level.root);
+    this.yazdan = new Npc(YAZDAN.id, yazdanGltf, YAZDAN.tint);
+    this.scene.add(this.yazdan.root);
+    this.level.interactables.push(this.yazdan);
     this.player = new Player(this.camera, this.level.collision, {
       footstep: (sprint, surface) => this.audio.footstep(sprint, surface),
     }, this.quality === 'high');
@@ -141,6 +176,9 @@ export class Game {
     this.input.enabled = false;
     this.input.releaseLock();
     this.clearEnemies();
+    this.yazdan.setPresent(false);
+    this.setLighting('normal');
+    this.player.setLightDevice('torch');
     this.ui.hud(false);
     this.ui.touch(false);
     this.ui.clickToPlay(false);
@@ -150,33 +188,58 @@ export class Game {
     this.ui.show('menu');
   }
 
+  /** The one enemy of this run decides the rules. */
+  private get enemyDef(): EnemyDefinition {
+    return enemyById(this.selectedEnemies[0]) ?? ENEMIES[0];
+  }
+
+  private get phoneMode(): boolean {
+    return this.enemyDef.mode === 'phone';
+  }
+
+  private setLighting(name: LightingName): void {
+    this.level.setLighting(name);
+    const a = ATMOSPHERE[name];
+    (this.scene.background as THREE.Color).setHex(a.sky);
+    this.fog.color.setHex(a.fog);
+    this.fog.density = this.fogDensity * a.density;
+  }
+
   // ================================================================= run
   private async startRun(ids: string[]): Promise<void> {
-    this.selectedEnemies = ids.length ? ids : ['jamshid'];
+    // one enemy per run; unknown ids (old saves) fall back to the first enemy
+    this.selectedEnemies = [(enemyById(ids[0]) ?? ENEMIES[0]).id];
     await this.audio.unlock();
     this.audio.setVolume(this.settings.volume);
-    const defs = this.selectedEnemies.map((id) => enemyById(id)).filter((d): d is EnemyDefinition => !!d);
-    await this.audio.preload([...new Set(defs.flatMap((d) => [d.catchClip, ...d.voiceLines.map((l) => l.clip).filter((c): c is string => !!c)]))]);
+    this.audio.stopVoice();
+    const def = this.enemyDef;
+    const yazdanClips = [...YAZDAN.nearClips, ...YAZDAN.nearWhole, YAZDAN.transferClip, YAZDAN.doneClip];
+    await this.audio.preload([...def.voiceClips, ...(this.phoneMode ? yazdanClips : [])]);
     this.audio.startAmbience();
     this.audio.duck(false);
 
     this.seed = (Date.now() & 0xffff) + 1;
     this.rnd = createSeededRandom(this.seed);
+    this.keys.clear();
+    this.hasPhone = false;
+    this.deal = 'idle';
+    this.npcTalkTimer = 1;
+    this.lastSegment.clear();
     this.resetWorld();
     this.clearEnemies();
-    defs.forEach((def, i) => {
-      const e = new Enemy(def, this.enemyGltf.get(def.id) ?? null, this.enemyEvents);
-      this.scene.add(e.root);
-      const start = this.level.enemyStart.clone().add(new THREE.Vector3(-i * 6, 0, 0));
-      e.spawn(start, this.ctx());
-      this.enemies.push(e);
-    });
+    const enemy = new Enemy(def, this.enemyGltf.get(def.id) ?? null, this.enemyEvents);
+    this.scene.add(enemy.root);
+    enemy.spawn(this.level.enemyStart, this.ctx());
+    this.enemies.push(enemy);
 
-    this.player.spawn(this.level.playerStart, this.level.playerStartYaw);
+    this.player.spawn(this.level.playerStart, this.level.playerStartYaw, this.phoneMode ? 'none' : 'torch');
     this.player.infiniteStamina = this.settings.infiniteStamina;
-    this.meter = METER_START;
+    this.meter = this.phoneMode ? 0 : METER_START;
     this.runTime = 0;
-    this.keys.clear();
+    this.input.studyEnabled = !this.phoneMode;
+    this.ui.setMode(this.phoneMode ? TEXT.phoneMode.meterLabel : TEXT.hud.meterLabel, this.phoneMode, !this.phoneMode);
+    this.ui.setMeter(this.meter, false);
+    this.ui.setTransfer(null);
     this.officeVisited = false;
     this.flash = 0;
     this.catchBy = null;
@@ -197,10 +260,11 @@ export class Game {
 
   private resetWorld(): void {
     const L = this.level;
+    const phoneMode = this.phoneMode;
     for (const d of L.doors) {
       d.open = false;
       d.angle = 0;
-      d.lockedBy = d.id === 'd_office' ? KEY_OFFICE : null;
+      d.lockedBy = d.id === 'd_office' && !phoneMode ? KEY_OFFICE : null;
     }
     for (const l of L.lockers) {
       l.occupied = false;
@@ -209,9 +273,7 @@ export class Game {
     // re-roll where the office key is hidden
     const spots: Array<[number, number, number]> = [[30.4, 0.82, 15.4], [16.6, 0.82, 12.5], [33.0, 0.82, 3.4]];
     for (const k of L.keys) {
-      k.enabled = true;
-      k.object.visible = true;
-      k.glow.visible = true;
+      k.setActive(!phoneMode);
       if (k.id === KEY_OFFICE) {
         const s = spots[Math.floor(this.rnd() * spots.length)];
         k.object.position.set(s[0], s[1], s[2]);
@@ -220,6 +282,17 @@ export class Game {
       }
     }
     L.exitDoor.open = false;
+    L.phone.setActive(phoneMode);
+    L.setNote('note_start', phoneMode ? TEXT.phoneMode.note_start : TEXT.notes.note_start);
+    if (phoneMode) {
+      const spot = L.npcSpots[Math.floor(this.rnd() * L.npcSpots.length)];
+      this.yazdan.place(spot.pos, spot.yaw);
+      L.setNpcBlocker(spot.pos);
+    } else {
+      this.yazdan.setPresent(false);
+      L.setNpcBlocker(null);
+    }
+    this.setLighting(phoneMode ? 'bright' : 'normal');
   }
 
   private clearEnemies(): void {
@@ -228,7 +301,7 @@ export class Game {
   }
 
   private ctx(): EnemyContext {
-    return { level: this.level, player: this.player, meter: this.meter, hunting: this.keys.size > 0, rnd: this.rnd };
+    return { level: this.level, player: this.player, meter: this.meter, hunting: this.phoneMode ? this.hasPhone : this.keys.size > 0, rnd: this.rnd };
   }
 
   private pause(): void {
@@ -262,19 +335,22 @@ export class Game {
     document.getElementById('rotate-hint')?.classList.toggle('hidden', !portrait);
   }
 
+  /** Cut a new random 5-second segment for a character. */
+  private nextSegment(speaker: string, clips: string[]): VoiceSegment | null {
+    const sources = clips.map((url) => ({ url, duration: this.audio.duration(url) }));
+    const seg = pickSegment(sources, this.rnd, this.lastSegment.get(speaker));
+    if (seg) this.lastSegment.set(speaker, seg);
+    return seg;
+  }
+
   // ============================================================== events
   private readonly enemyEvents: EnemyEvents = {
     bark: (e, line) => {
       const loud = 0.55 + (this.meter / 100) * 1.1;
-      // random recording, random 2.5–4.5 s slice of it
-      const pool = [...new Set([...e.def.voiceLines.map((l) => l.clip), e.def.catchClip].filter((c): c is string => !!c))];
-      const clip = pool[Math.floor(this.rnd() * pool.length)] ?? line.clip;
-      const full = clip ? this.audio.duration(clip) : 0;
-      const len = Math.min(full, 2.5 + this.rnd() * 2);
-      const start = full > len ? this.rnd() * (full - len) : 0;
-      const dur = this.audio.playVoice(clip, e.headPosition(new THREE.Vector3()), loud, { start, end: start + len });
+      const seg = this.nextSegment(e.def.id, e.def.voiceClips);
+      const dur = this.audio.playVoice(e.def.id, seg?.url ?? null, e.headPosition(new THREE.Vector3()), loud, seg ?? undefined);
       const d = e.position.distanceTo(this.player.position);
-      if (d < 22) this.ui.subtitle(e.def.name, line.text, Math.max(2.4, Math.min(dur, 4.5)), this.meter > 75);
+      if (d < 22) this.ui.subtitle(e.def.name, line.text, Math.max(2.4, dur), this.meter > 75);
     },
     footstep: (e, running) => this.audio.enemyFootstep(e.position, running),
     stateChanged: (_e, _from, to) => {
@@ -307,6 +383,8 @@ export class Game {
     this.ui.setHidden(false);
     this.ui.setStudying(false);
     this.ui.setPrompt(null);
+    if (this.deal === 'transfer') this.deal = 'asked';
+    this.ui.setTransfer(null);
     // stage him right in front of the camera
     const dir = new THREE.Vector3(e.position.x - this.player.position.x, 0, e.position.z - this.player.position.z);
     if (dir.lengthSq() < 0.01) dir.set(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw));
@@ -319,8 +397,9 @@ export class Game {
     this.catchLight.position.set(e.position.x - dir.x * 0.7, 1.9, e.position.z - dir.z * 0.7);
     this.catchLight.intensity = 7;
     this.player.lookAt(e.headPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.3, 0)));
-    const dur = this.audio.playCatch(e.def.catchClip);
-    this.ui.subtitle(e.def.name, TEXT.catch.subtitle, Math.min(dur, 3.2), true);
+    const seg = this.nextSegment(e.def.id, e.def.voiceClips);
+    const dur = this.audio.playCatch(e.def.id, seg?.url ?? null, seg ?? undefined);
+    this.ui.subtitle(e.def.name, e.def.catchText.subtitle, Math.min(dur, 3.2), true);
     this.player.addShake(1.0);
     Storage.bumpStat('captures');
   }
@@ -330,9 +409,9 @@ export class Game {
     this.input.releaseLock();
     this.ui.hud(false);
     this.ui.touch(false);
-    const who = this.catchBy?.def.name ?? TEXT.enemies.jamshid.name;
-    const lines = TEXT.catch.screenLines;
-    this.ui.showCaught(fill(lines[Math.floor(this.rnd() * lines.length)], { name: who }));
+    const def = this.catchBy?.def ?? this.enemyDef;
+    const lines = def.catchText.screenLines;
+    this.ui.showCaught(def.catchText.screenTitle, fill(lines[Math.floor(this.rnd() * lines.length)], { name: def.name }));
   }
 
   private win(): void {
@@ -360,11 +439,12 @@ export class Game {
       if (!it.enabled) continue;
       v.copy(it.focus).sub(eye);
       const d = v.length();
-      const reach = it.kind === 'key' || it.kind === 'note' ? 2.0 : 2.3;
+      const small = it.kind === 'key' || it.kind === 'note' || it.kind === 'phone';
+      const reach = small ? 2.0 : 2.3;
       if (d > reach) continue;
       v.divideScalar(d);
       const ang = Math.acos(THREE.MathUtils.clamp(v.dot(fwd), -1, 1));
-      const limit = it.kind === 'key' || it.kind === 'note' ? 0.4 : 0.55;
+      const limit = small ? 0.4 : 0.55;
       if (ang > limit) continue;
       const score = ang + d * 0.08;
       if (score < bestScore) {
@@ -390,10 +470,14 @@ export class Game {
       case 'key':
         return { text: fill(TEXT.prompts.keyTake, { label: (it as KeyPickup).label }), locked: false };
       case 'exit':
-        if (!this.keys.has(KEY_EXIT)) return { text: TEXT.prompts.exitLocked, locked: true };
+        if (!this.keys.has(KEY_EXIT)) return { text: this.phoneMode ? TEXT.phoneMode.prompts.exitLocked : TEXT.prompts.exitLocked, locked: true };
         return { text: this.level.exitDoor.open ? TEXT.prompts.exitGo : TEXT.prompts.exitOpen, locked: false };
       case 'note':
         return { text: TEXT.prompts.noteRead, locked: false };
+      case 'phone':
+        return { text: TEXT.phoneMode.prompts.phoneTake, locked: false };
+      case 'npc':
+        return { text: fill(this.deal === 'idle' || !this.hasPhone ? TEXT.phoneMode.prompts.npcTalk : TEXT.phoneMode.prompts.npcSend, { name: YAZDAN.name }), locked: false };
     }
   }
 
@@ -446,7 +530,7 @@ export class Game {
           this.player.addShake(0.35);
           this.ui.toast(TEXT.toasts.firstKey);
         } else this.ui.toast(fill(TEXT.toasts.keyTaken, { label: k.label }));
-        this.ui.setKeys([...this.keys].map((id) => (id === KEY_OFFICE ? TEXT.keys.office.hud : TEXT.keys.exit.hud)));
+        this.showKeys();
         this.updateObjective();
         break;
       }
@@ -469,11 +553,114 @@ export class Game {
         this.ui.subtitle(TEXT.notes.noteSpeaker, (it as Note).text, 6);
         this.audio.pageFlip();
         break;
+      case 'phone':
+        this.takePhone();
+        break;
+      case 'npc':
+        if (this.deal === 'idle' || !this.hasPhone) {
+          this.deal = 'asked';
+          this.npcSpeak(TEXT.yazdan.ask);
+        } else if (this.deal === 'asked') this.startTransfer();
+        break;
     }
   }
 
+  // =========================================================== phone mode
+  /** The turning point: the power dies and the phone is the only light left. */
+  private takePhone(): void {
+    this.level.phone.take();
+    this.hasPhone = true;
+    this.setLighting('blackout');
+    this.player.setLightDevice('phone');
+    this.player.addShake(0.35);
+    this.audio.powerDown();
+    this.audio.stinger();
+    this.ui.setMode(TEXT.phoneMode.meterLabel, true, true);
+    this.ui.toast(this.input.touchMode ? TEXT.phoneMode.toasts.blackoutTouch : TEXT.phoneMode.toasts.blackout, 5);
+    this.updateObjective();
+  }
+
+  /** Yazdan says something: a random 5 s segment, or one of the recordings too short to cut. */
+  private npcSpeak(text: string): void {
+    const pool = YAZDAN.nearClips.length + YAZDAN.nearWhole.length;
+    const i = Math.floor(this.rnd() * pool);
+    const whole = YAZDAN.nearWhole[i - YAZDAN.nearClips.length];
+    const seg = whole ? null : this.nextSegment(YAZDAN.id, YAZDAN.nearClips);
+    const dur = this.audio.playVoice(YAZDAN.id, whole ?? seg?.url ?? null, this.yazdan.headPosition(), 1, seg ?? undefined);
+    this.ui.subtitle(YAZDAN.name, text, Math.max(2.4, dur));
+    this.npcTalkTimer = dur + 5 + this.rnd() * 4;
+  }
+
+  private startTransfer(): void {
+    this.deal = 'transfer';
+    this.yazdan.enabled = false;
+    this.transferTime = 0;
+    this.transferDuration = this.audio.duration(YAZDAN.transferClip) || 3.6;
+    this.audio.playVoice(YAZDAN.id, YAZDAN.transferClip, this.yazdan.headPosition(), 1);
+    this.ui.subtitle(YAZDAN.name, TEXT.yazdan.transferring, this.transferDuration);
+    this.ui.setTransfer(0);
+  }
+
+  private updateYazdan(dt: number): void {
+    const pos = this.player.position;
+    this.yazdan.lookTarget.copy(pos);
+    const at = this.yazdan.root.position;
+    const dist = Math.hypot(pos.x - at.x, pos.z - at.z);
+    const inSight = !this.player.hiddenIn && this.level.collision.lineOfSight(pos.x, pos.z, at.x, at.z);
+
+    if (this.deal === 'transfer') {
+      if (dist > TRANSFER_RANGE || !inSight) {
+        this.deal = 'asked';
+        this.yazdan.enabled = true;
+        this.audio.stopVoice(YAZDAN.id);
+        this.ui.setTransfer(null);
+        this.ui.toast(TEXT.phoneMode.toasts.transferCancelled);
+        this.npcTalkTimer = 4;
+        return;
+      }
+      this.transferTime += dt;
+      this.ui.setTransfer(Math.min(1, this.transferTime / this.transferDuration));
+      if (this.transferTime >= this.transferDuration) this.finishTransfer();
+      return;
+    }
+    this.npcTalkTimer -= dt;
+    if (this.npcTalkTimer > 0 || dist > NPC_TALK_RANGE || !inSight || this.audio.isSpeaking(YAZDAN.id)) return;
+    const lines = TEXT.yazdan.nearLines;
+    this.npcSpeak(this.deal === 'done' ? '♪' : lines[Math.floor(this.rnd() * lines.length)]);
+  }
+
+  private finishTransfer(): void {
+    this.deal = 'done';
+    this.ui.setTransfer(null);
+    const dur = this.audio.playVoice(YAZDAN.id, YAZDAN.doneClip, this.yazdan.headPosition(), 1);
+    this.ui.subtitle(YAZDAN.name, TEXT.yazdan.thanks, Math.max(3, dur));
+    this.npcTalkTimer = dur + 6;
+    this.keys.add(KEY_EXIT);
+    this.audio.keyJingle();
+    this.ui.toast(fill(TEXT.toasts.keyTaken, { label: TEXT.keys.exit.pickup }));
+    this.showKeys();
+    this.updateObjective();
+  }
+
+  private updateExposure(dt: number): void {
+    if (!this.hasPhone) return;
+    let rate = EXPOSURE.dark;
+    if (this.player.lightActive) {
+      let nearest = Infinity;
+      for (const e of this.enemies) nearest = Math.min(nearest, e.position.distanceTo(this.player.position));
+      rate = EXPOSURE.light + Math.max(0, 1 - nearest / 16) * EXPOSURE.nearEnemy;
+    }
+    if (this.deal === 'transfer') rate = Math.max(rate, 0) + EXPOSURE.transfer;
+    this.applyMeter(rate * dt, TEXT.phoneMode.toasts.meterMax);
+  }
+
+  private showKeys(): void {
+    this.ui.setKeys([...this.keys].map((id) => (id === KEY_OFFICE ? TEXT.keys.office.hud : TEXT.keys.exit.hud)));
+  }
+
   private updateObjective(): void {
-    if (!this.keys.has(KEY_OFFICE) && !this.keys.has(KEY_EXIT)) this.ui.setObjective(TEXT.objectives.findOfficeKey);
+    if (this.phoneMode && !this.keys.has(KEY_EXIT)) this.ui.setObjective(this.hasPhone ? TEXT.phoneMode.objectives.findYazdan : TEXT.phoneMode.objectives.findPhone);
+    else if (!this.keys.has(KEY_OFFICE) && !this.keys.has(KEY_EXIT)) this.ui.setObjective(TEXT.objectives.findOfficeKey);
     else if (!this.keys.has(KEY_EXIT)) this.ui.setObjective(TEXT.objectives.getExitKey);
     else if (!this.level.exitDoor.open) this.ui.setObjective(TEXT.objectives.openExit);
     else this.ui.setObjective(TEXT.objectives.escapeYard);
@@ -509,8 +696,7 @@ export class Game {
     if (this.phase === 'playing') {
       this.runTime += dt;
       if (this.input.consumeFlashlight()) {
-        this.player.toggleFlashlight();
-        this.audio.uiClick();
+        if (this.player.toggleFlashlight()) this.audio.uiClick();
       }
       if (document.pointerLockElement === this.canvas) this.ui.clickToPlay(false);
       this.player.update(dt, this.input, t);
@@ -525,7 +711,10 @@ export class Game {
       if (this.input.consumeInteract() && this.focus) this.interact(this.focus);
       else this.input.consumeInteract();
 
-      this.updateMeter(dt);
+      if (this.phoneMode) {
+        this.updateExposure(dt);
+        this.updateYazdan(dt);
+      } else this.updateMeter(dt);
       const ctx = this.ctx();
       for (const e of this.enemies) e.update(dt, ctx);
 
@@ -544,7 +733,7 @@ export class Game {
         this.ui.setStudying(this.player.studying);
       }
       this.flickerSoundTimer -= dt;
-      if (this.flickerSoundTimer < 0) {
+      if (this.flickerSoundTimer < 0 && this.level.lighting === 'normal') {
         this.flickerSoundTimer = 0.3;
         for (const l of this.level.lights) {
           if (l.flicker && l.light.intensity < l.base * 0.3 && l.light.position.distanceTo(this.player.position) < 9) this.audio.flickerBuzz(l.light.position);
@@ -570,11 +759,11 @@ export class Game {
       const prox = THREE.MathUtils.clamp(1 - d / 14, 0, 1);
       const aware = e.state.name === 'chase' || e.state.name === 'hunt' ? 1 : e.state.name === 'alert' ? 0.8 : e.state.name === 'search' ? 0.5 : 0.25;
       threat = Math.max(threat, prox * aware + (e.state.name === 'chase' ? 0.25 : 0));
-      if (e === this.enemies[0]) this.audio.updateVoicePosition(e.headPosition(new THREE.Vector3()));
+      this.audio.updateVoicePosition(e.def.id, e.headPosition(new THREE.Vector3()));
     }
     this.threat += (Math.min(1, threat) - this.threat) * (1 - Math.exp(-dt * 3));
     const outdoors = this.player.position.z > 20.2;
-    this.audio.update(dt, this.camera, this.phase === 'playing' ? this.threat : 0, this.meter, outdoors, 1);
+    this.audio.update(dt, this.camera, this.phase === 'playing' ? this.threat : 0, this.meter, outdoors, this.level.lighting === 'blackout' ? 0 : 1);
     this.flash = Math.max(0, this.flash - dt * 0.5);
   }
 
@@ -591,14 +780,18 @@ export class Game {
       if (this.studyTime > 0.35) rate -= 11;
       if (Math.floor(this.studyTime * 1.4) !== Math.floor((this.studyTime - dt) * 1.4)) this.audio.pageFlip();
     } else this.studyTime = 0;
+    this.applyMeter(rate * dt, TEXT.toasts.meterMax);
+  }
+
+  private applyMeter(delta: number, fullToast: string): void {
     const before = this.meter;
-    this.meter = THREE.MathUtils.clamp(this.meter + rate * dt, 0, 100);
+    this.meter = THREE.MathUtils.clamp(this.meter + delta, 0, 100);
     this.meterFalling = this.meter < before;
     this.ui.setMeter(this.meter, this.meterFalling);
     const dec = Math.floor(this.meter / 10);
     if (dec > this.lastMeterDecile && this.meter >= 60) {
       this.audio.meterTick(this.meter);
-      if (this.meter >= 99.5) this.ui.toast(TEXT.toasts.meterMax);
+      if (this.meter >= 99.5) this.ui.toast(fullToast);
     }
     this.lastMeterDecile = dec;
   }
@@ -640,6 +833,12 @@ export class Game {
       runTime: this.runTime,
       keys: [...this.keys],
       hidden: !!this.player?.hiddenIn,
+      lighting: this.level?.lighting,
+      hasPhone: this.hasPhone,
+      light: this.player ? { device: this.player.lightDevice, active: this.player.lightActive } : null,
+      deal: this.deal,
+      npc: this.yazdan?.root.visible ? { x: this.yazdan.root.position.x, z: this.yazdan.root.position.z } : null,
+      voiceLog: this.audio.voiceLog,
       enemy: e ? { state: e.state.name, anim: e.anim, position: { x: e.position.x, y: e.position.y, z: e.position.z }, sees: e.seesPlayer } : null,
       player: this.player
         ? { position: { x: this.player.position.x, y: this.player.position.y, z: this.player.position.z }, speed: Math.hypot(this.player.velocity.x, this.player.velocity.z), yaw: this.player.yaw }
@@ -665,6 +864,7 @@ export class Game {
           return { state: name };
         }
         if (this.phase !== 'playing') await this.startRun(this.selectedEnemies);
+        this.input.reset();
         const tp = (x: number, z: number, yaw: number) => {
           this.player.position.set(x, 0, z);
           this.player.yaw = yaw;
@@ -704,6 +904,17 @@ export class Game {
               e.yaw = -Math.PI / 2;
             });
             break;
+          case 'desk':
+            tp(27.3, 4.3, 0);
+            this.player.pitch = -0.5;
+            parkEnemy(3, 17);
+            break;
+          case 'yazdan': {
+            const at = this.yazdan.root.position;
+            tp(at.x + 1.7, at.z, Math.PI / 2);
+            parkEnemy(33, 5);
+            break;
+          }
           case 'caught':
             this.beginCatch(this.enemies[0]);
             break;
@@ -735,6 +946,9 @@ export class Game {
           if (state) e.setState(state as never, this.ctx());
         }
       },
+      /** Make the enemy speak now. */
+      bark: () => this.enemies[0]?.bark('patrol', this.ctx(), true),
+      toggleLight: () => this.player.toggleFlashlight(),
       freezeEnemies: () => {
         for (const e of this.enemies) e.def.walkSpeed = e.def.runSpeed = 0;
       },

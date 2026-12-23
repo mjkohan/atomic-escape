@@ -28,8 +28,8 @@ export class UI {
     private settings: Settings,
     private readonly actions: UiActions,
   ) {
-    this.selected = new Set(settings.enemies.filter((id) => ENEMIES.some((e) => e.id === id)));
-    if (!this.selected.size) this.selected.add(ENEMIES[0].id);
+    // one enemy per run: older saves may hold several
+    this.selected = new Set([settings.enemies.find((id) => ENEMIES.some((e) => e.id === id)) ?? ENEMIES[0].id]);
     document.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
       if (!btn) return;
@@ -128,14 +128,13 @@ export class UI {
       card.querySelector('.desc')!.textContent = e.description;
       card.addEventListener('click', () => {
         this.actions.click();
-        if (this.selected.has(e.id)) this.selected.delete(e.id);
-        else this.selected.add(e.id);
+        this.selected = new Set([e.id]);
         this.renderEnemies();
       });
       grid.appendChild(card);
     }
-    // placeholder slots for future enemies
-    for (let i = 0; i < 2; i++) {
+    // placeholder slot for future enemies
+    {
       const lock = document.createElement('div');
       lock.className = 'enemy-card locked';
       lock.innerHTML = `<div class="portrait" style="display:grid;place-items:center;font-size:1.6rem">?</div><div><div class="name">به‌زودی…</div><div class="desc">دشمن جدید در به‌روزرسانی بعدی</div></div>`;
@@ -212,7 +211,13 @@ export class UI {
     $('#opt-infinite-stamina-label').textContent = TEXT.options.infiniteStamina;
     $('#meter .meter-label span').textContent = TEXT.hud.meterLabel;
     $('#study-hint').textContent = TEXT.hud.studyHint;
-    $('#caught-text').textContent = TEXT.catch.screenTitle;
+    $('#help-zeyno-title').textContent = TEXT.help.zeynoTitle;
+    for (const step of TEXT.help.zeynoSteps) {
+      const li = document.createElement('li');
+      li.textContent = step;
+      $('#help-zeyno-steps').appendChild(li);
+    }
+    $('#transfer-label').textContent = TEXT.phoneMode.transferLabel;
     $('#screen-victory h2').textContent = TEXT.victory.title;
     $('#screen-victory h2 + p').textContent = TEXT.victory.text;
   }
@@ -225,7 +230,8 @@ export class UI {
     this.show('victory');
   }
 
-  showCaught(sub: string): void {
+  showCaught(title: string, sub: string): void {
+    $('#caught-text').textContent = title;
     $('#caught-sub').textContent = sub;
     // restart the slam animation
     const t = $('#caught-text');
@@ -242,6 +248,19 @@ export class UI {
 
   touch(visible: boolean): void {
     $('#touch-layer').classList.toggle('hidden', !visible);
+  }
+
+  /** Per-run HUD: meter label, and which touch buttons make sense. */
+  setMode(meterLabel: string, phoneMode: boolean, hasLight: boolean): void {
+    $('#meter .meter-label span').textContent = meterLabel;
+    document.body.classList.toggle('phone-mode', phoneMode);
+    document.body.classList.toggle('no-light', !hasLight);
+  }
+
+  /** Music transfer progress 0..1, or null to hide the bar. */
+  setTransfer(p: number | null): void {
+    $('#transfer').classList.toggle('hidden', p === null);
+    $('#transfer-fill').style.width = `${(p ?? 0) * 100}%`;
   }
 
   setTimer(t: number): void {
@@ -305,14 +324,15 @@ export class UI {
     this.subtitleTimer = seconds;
   }
 
-  toast(text: string): void {
+  toast(text: string, seconds = 2.6): void {
     const el = $('#toast');
     el.textContent = text;
     el.classList.remove('hidden');
     el.style.animation = 'none';
     void el.offsetWidth;
     el.style.animation = '';
-    this.toastTimer = 2.6;
+    el.style.animationDuration = `${seconds}s`;
+    this.toastTimer = seconds;
   }
 
   setStamina(v: number, show: boolean): void {

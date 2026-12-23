@@ -7,6 +7,7 @@ import { Door, ExitDoor, KeyPickup, Locker, Note, type Interactable } from './In
 import * as T from './Textures';
 import { createSeededRandom } from '../utils/random';
 import { TEXT } from '../content/text';
+import { buildPhone } from './phoneModel';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -58,6 +59,10 @@ interface Footprint {
   strength: number;
 }
 
+const HEMI = 0.95;
+const AMBIENT = 0.5;
+const FLOOR_LIGHT = 1.6;
+
 export interface FlickerLight {
   light: THREE.PointLight;
   base: number;
@@ -66,11 +71,25 @@ export interface FlickerLight {
   flicker: boolean;
 }
 
+export type LightingName = 'normal' | 'bright' | 'blackout';
+
+/**
+ * Multipliers on the base lights, plus the hemisphere colours. Only intensities change, never the number of
+ * lights, so switching does not recompile shaders.
+ */
+const LIGHTING: Record<LightingName, { hemi: number; ambient: number; moon: number; points: number; floor: number; emissive: number; sky: number; skyLight: number; groundLight: number }> = {
+  normal: { hemi: 1, ambient: 1, moon: 1, points: 1, floor: 1, emissive: 1, sky: 1, skyLight: 0x34466e, groundLight: 0x0d0d12 },
+  // power is on: neutral room light instead of blue night
+  bright: { hemi: 1.5, ambient: 3, moon: 1, points: 1.5, floor: 1.3, emissive: 1.6, sky: 1, skyLight: 0xc4ccd6, groundLight: 0x6e675c },
+  blackout: { hemi: 0.035, ambient: 0.035, moon: 0.03, points: 0, floor: 0.02, emissive: 0, sky: 0.25, skyLight: 0x34466e, groundLight: 0x0d0d12 },
+};
+
 /** Props that animate (doors, lockers); everything else is merged into static batches. */
 const DYNAMIC_PROPS = new Set(['Door', 'Locker', 'ExitDoor']);
 
 export const KEY_OFFICE = 'officeKey';
 export const KEY_EXIT = 'exitKey';
+export const PHONE = 'phone';
 
 export class Level {
   readonly root = new THREE.Group();
@@ -83,6 +102,19 @@ export class Level {
   exitDoor!: ExitDoor;
   readonly lights: FlickerLight[] = [];
   moon!: THREE.DirectionalLight;
+  phone!: KeyPickup;
+  /** Where Yazdan can stand (phone mode): beside the boards of class B and class C. */
+  readonly npcSpots = [
+    { pos: new THREE.Vector3(10.9, 0, 4.9), yaw: Math.PI / 2 },
+    { pos: new THREE.Vector3(1.9, 0, 16.3), yaw: Math.PI / 2 },
+  ];
+  lighting: LightingName = 'normal';
+  private hemi!: THREE.HemisphereLight;
+  private ambient!: THREE.AmbientLight;
+  private moonBase = 0.9;
+  private readonly emissives = new Map<THREE.MeshStandardMaterial, number>();
+  private readonly skyMaterials: THREE.MeshBasicMaterial[] = [];
+  private npcBlocker!: Box2;
   readonly playerStart = new THREE.Vector3(5.2, 0, 4.6);
   readonly playerStartYaw = Math.PI * 0.85;
   readonly enemyStart = new THREE.Vector3(33.5, 0, 9.5);
@@ -119,6 +151,45 @@ export class Level {
     this.bakeFloorLight();
     this.buildLights();
     this.buildNav();
+    this.npcBlocker = this.collision.add(0, 0, 0, 0, false, 'prop');
+    this.npcBlocker.enabled = false;
+    this.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        const std = m as THREE.MeshStandardMaterial;
+        if (std.isMeshStandardMaterial && std.emissive.getHex() !== 0) this.emissives.set(std, std.emissiveIntensity);
+      }
+    });
+  }
+
+  setLighting(name: LightingName): void {
+    this.lighting = name;
+    const k = LIGHTING[name];
+    this.hemi.intensity = HEMI * k.hemi;
+    this.hemi.color.setHex(k.skyLight);
+    this.hemi.groundColor.setHex(k.groundLight);
+    this.ambient.intensity = AMBIENT * k.ambient;
+    this.moon.intensity = this.moonBase * k.moon;
+    for (const l of this.lights) l.light.intensity = l.base * k.points;
+    (this.mat('floor') as THREE.MeshStandardMaterial).lightMapIntensity = FLOOR_LIGHT * k.floor;
+    for (const [m, base] of this.emissives) m.emissiveIntensity = base * k.emissive;
+    for (const m of this.skyMaterials) m.color.setScalar(k.sky);
+  }
+
+  /** Make the character's spot solid, or clear it with null. */
+  setNpcBlocker(pos: THREE.Vector3 | null): void {
+    const b = this.npcBlocker;
+    b.enabled = !!pos;
+    if (!pos) return;
+    b.minX = pos.x - 0.25;
+    b.maxX = pos.x + 0.25;
+    b.minZ = pos.z - 0.25;
+    b.maxZ = pos.z + 0.25;
+  }
+
+  setNote(id: string, text: string): void {
+    for (const it of this.interactables) if (it.id === id && it.kind === 'note') (it as Note).text = text;
   }
 
   // ---------------------------------------------------------------- materials
@@ -392,6 +463,7 @@ export class Level {
     back.rotation.y = Math.PI;
     back.renderOrder = -1;
     this.root.add(back);
+    this.skyMaterials.push(back.material);
     const back2 = back.clone();
     back2.position.set(18, 22, -100);
     back2.rotation.y = 0;
@@ -632,6 +704,7 @@ export class Level {
     const spot = officeKeySpots[Math.floor(this.rnd() * officeKeySpots.length)];
     this.addKey(KEY_OFFICE, TEXT.keys.office.pickup, spot[0], spot[1], spot[2], 0xffc04a);
     this.addKey(KEY_EXIT, TEXT.keys.exit.pickup, 27.3, 0.79, 3.1, 0xff4a3a);
+    this.phone = this.addPhone(27.3, 0.79, 3.1);
 
     // ---------------- notes (lore / hints)
     this.addNote('note_start', TEXT.notes.note_start, 3.3, 0.8, 3.8);
@@ -668,13 +741,32 @@ export class Level {
     o.position.set(x, y + 0.03, z);
     o.scale.setScalar(1.6);
     this.root.add(o);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glowSprite('255,200,120'), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    glow.position.copy(o.position);
-    glow.scale.setScalar(0.5);
-    this.root.add(glow);
+    const glow = this.addGlow(o.position, color);
     const k = new KeyPickup(id, label, o, glow);
     this.keys.push(k);
     this.interactables.push(k);
+  }
+
+  private addGlow(pos: THREE.Vector3, color: number): THREE.Sprite {
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glowSprite('255,200,120'), color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.position.copy(pos);
+    glow.scale.setScalar(0.5);
+    this.root.add(glow);
+    return glow;
+  }
+
+  /** The player's phone, lying on Sediq's desk (phone mode only). */
+  private addPhone(x: number, y: number, z: number): KeyPickup {
+    const o = new THREE.Group();
+    const phone = buildPhone();
+    phone.rotation.x = -Math.PI / 2;
+    o.add(phone);
+    o.position.set(x, y + 0.03, z);
+    this.root.add(o);
+    const p = new KeyPickup(PHONE, TEXT.phoneMode.prompts.phoneTake, o, this.addGlow(o.position, 0x7ab8ff), 'phone');
+    p.setActive(false);
+    this.interactables.push(p);
+    return p;
   }
 
   private addNote(id: string, text: string, x: number, y: number, z: number): void {
@@ -793,7 +885,7 @@ export class Level {
     floor.aoMap = aoTex;
     floor.aoMapIntensity = 1;
     floor.lightMap = lmTex;
-    floor.lightMapIntensity = 1.6;
+    floor.lightMapIntensity = FLOOR_LIGHT;
     floor.needsUpdate = true;
     // contact shadows also darken direct light a little: multiply via a shadow decal mesh
     const decal = new THREE.Mesh(
@@ -813,12 +905,15 @@ export class Level {
 
   // ---------------------------------------------------------------- lights
   private buildLights(): void {
-    const hemi = new THREE.HemisphereLight(0x34466e, 0x0d0d12, 0.95);
+    const hemi = new THREE.HemisphereLight(0x34466e, 0x0d0d12, HEMI);
+    this.hemi = hemi;
     this.root.add(hemi);
-    const amb = new THREE.AmbientLight(0x1c2640, 0.5);
+    const amb = new THREE.AmbientLight(0x1c2640, AMBIENT);
+    this.ambient = amb;
     this.root.add(amb);
 
-    const moon = new THREE.DirectionalLight(0x9fb6e6, this.quality === 'low' ? 0.5 : 0.9);
+    this.moonBase = this.quality === 'low' ? 0.5 : 0.9;
+    const moon = new THREE.DirectionalLight(0x9fb6e6, this.moonBase);
     moon.position.set(8, 30, 55);
     moon.target.position.set(18, 0, 14);
     moon.castShadow = this.quality !== 'low';
@@ -892,6 +987,7 @@ export class Level {
     doorBoxes.forEach((b) => (b.enabled = false));
     const r = 0.32;
     const ok = (x: number, z: number) => {
+      for (const s of this.npcSpots) if (Math.hypot(x - s.pos.x, z - s.pos.z) < 0.7) return false;
       for (const b of this.collision.boxes) {
         if (!b.enabled) continue;
         if (x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) return false;
@@ -925,8 +1021,9 @@ export class Level {
 
   update(dt: number, time: number): void {
     for (const it of this.interactables) it.update(dt);
+    // only the normal night lighting flickers
     for (const l of this.lights) {
-      if (!l.flicker) continue;
+      if (!l.flicker || this.lighting !== 'normal') continue;
       const t = time + l.phase;
       const burst = Math.sin(t * 0.7) > 0.75;
       const v = burst ? (Math.sin(t * 53) * Math.sin(t * 31) > 0 ? 1 : 0.05) : 0.92 + Math.sin(t * 120) * 0.04;

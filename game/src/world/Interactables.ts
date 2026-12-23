@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Box2 } from './Collision';
 
-export type InteractKind = 'door' | 'locker' | 'key' | 'exit' | 'note';
+export type InteractKind = 'door' | 'locker' | 'key' | 'exit' | 'note' | 'phone' | 'npc';
 
 export interface Interactable {
   id: string;
@@ -96,8 +96,8 @@ export class Locker implements Interactable {
   }
 }
 
+/** A glowing, spinning item to take: keys and the phone. */
 export class KeyPickup implements Interactable {
-  readonly kind = 'key' as const;
   enabled = true;
   readonly focus: THREE.Vector3;
   private t = 0;
@@ -108,6 +108,7 @@ export class KeyPickup implements Interactable {
     readonly label: string,
     readonly object: THREE.Object3D,
     readonly glow: THREE.Object3D,
+    readonly kind: 'key' | 'phone' = 'key',
   ) {
     this.focus = object.position.clone();
     this.baseY = object.position.y;
@@ -122,10 +123,14 @@ export class KeyPickup implements Interactable {
     this.glow.scale.setScalar(s * 0.5);
   }
 
+  setActive(on: boolean): void {
+    this.enabled = on;
+    this.object.visible = on;
+    this.glow.visible = on;
+  }
+
   take(): void {
-    this.enabled = false;
-    this.object.visible = false;
-    this.glow.visible = false;
+    this.setActive(false);
   }
 }
 
@@ -161,7 +166,7 @@ export class Note implements Interactable {
   readonly focus: THREE.Vector3;
   constructor(
     readonly id: string,
-    readonly text: string,
+    public text: string,
     focus: THREE.Vector3,
   ) {
     this.focus = focus.clone();

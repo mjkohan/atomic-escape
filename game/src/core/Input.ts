@@ -17,6 +17,8 @@ export class Input {
   sensitivity = 1;
   invertY = false;
   enabled = false;
+  /** «خر زدن» exists only in the keys mode. */
+  studyEnabled = true;
   touchMode = false;
   private readonly cleanup: Array<() => void> = [];
 
@@ -91,7 +93,7 @@ export class Input {
     this.move.x = x;
     this.move.y = y;
     this.sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint;
-    this.study = this.keys.has('KeyQ') || this.keys.has('KeyR') || this.touchStudy;
+    this.study = this.studyEnabled && (this.keys.has('KeyQ') || this.keys.has('KeyR') || this.touchStudy);
   }
 
   consumeLook(): { x: number; y: number } {

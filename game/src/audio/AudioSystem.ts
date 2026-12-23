@@ -3,7 +3,7 @@ import { loadAudioBuffer } from '../core/Assets';
 
 /**
  * Web Audio engine. Most SFX are synthesized at runtime (tiny download);
- * the enemy's voice uses the original recordings through HRTF panners.
+ * character voices use the original recordings through HRTF panners.
  */
 export class AudioSystem {
   ctx: AudioContext | null = null;
@@ -17,7 +17,10 @@ export class AudioSystem {
   private hum: { gain: GainNode } | null = null;
   private drone: { osc: OscillatorNode[]; gain: GainNode; filter: BiquadFilterNode } | null = null;
   private heartTimer = 0;
-  private voiceSource: { src: AudioBufferSourceNode; panner: PannerNode; gain: GainNode } | null = null;
+  /** Current line of each speaker, by character id. */
+  private readonly voices = new Map<string, { src: AudioBufferSourceNode; panner: PannerNode | null }>();
+  /** Recently played voice segments (diagnostics and tests). */
+  readonly voiceLog: Array<{ speaker: string; url: string; start: number; length: number }> = [];
   volume = 0.9;
   private started = false;
 
@@ -324,9 +327,20 @@ export class AudioSystem {
     [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.5, 'triangle', 0.15, this.sfx, i * 0.12));
   }
 
+  /** The building loses power: hum drops in pitch and dies. */
+  powerDown(): void {
+    this.tone(220, 1.6, 'sawtooth', 0.14, this.sfx, 0, 28);
+    this.noiseBurst(0.25, 'lowpass', 700, 0.8, 0.6);
+    this.noiseBurst(0.08, 'bandpass', 2400, 3, 0.4, this.sfx, 0.12);
+  }
+
   // ----------------------------------------------------------------- voice
-  /** Play a voice clip from the enemy. loudness scales with the meter. Returns the duration. */
-  playVoice(url: string | null, pos: THREE.Vector3, loudness: number, slice?: { start?: number; end?: number }): number {
+  /**
+   * Play a recording (or a slice of it) from a character. Each speaker has one
+   * channel: a new line replaces only that speaker's previous line. Returns
+   * the played duration.
+   */
+  playVoice(speaker: string, url: string | null, pos: THREE.Vector3, loudness: number, slice?: { start: number; end: number }): number {
     if (!this.ctx) return 0;
     const buf = url ? this.buffers.get(url) : undefined;
     if (!buf) {
@@ -335,7 +349,7 @@ export class AudioSystem {
       if (p) for (let i = 0; i < 5; i++) this.tone(140 + Math.random() * 60, 0.18, 'sawtooth', 0.12 * loudness, p, i * 0.17, 110);
       return 1.2;
     }
-    this.stopVoice();
+    this.stopVoice(speaker);
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -350,44 +364,63 @@ export class AudioSystem {
       panner.positionZ.value = pos.z;
     }
     const gain = ctx.createGain();
-    gain.gain.value = loudness;
     src.connect(gain).connect(panner).connect(this.voice);
+    return this.startSlice(speaker, url!, src, gain, loudness, panner, slice);
+  }
+
+  /** Start a source with short fades, so a cut in mid-word does not click. */
+  private startSlice(speaker: string, url: string, src: AudioBufferSourceNode, gain: GainNode, level: number, panner: PannerNode | null, slice?: { start: number; end: number }): number {
     const start = slice?.start ?? 0;
-    const end = slice?.end ?? buf.duration;
-    src.start(ctx.currentTime, start, end - start);
-    this.voiceSource = { src, panner, gain };
+    const length = (slice?.end ?? src.buffer!.duration) - start;
+    const t = this.ctx!.currentTime;
+    const fade = Math.min(0.04, length / 4);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(level, t + fade);
+    gain.gain.setValueAtTime(level, t + length - fade);
+    gain.gain.linearRampToValueAtTime(0, t + length);
+    src.start(t, start, length);
+    this.voices.set(speaker, { src, panner });
     src.onended = () => {
-      if (this.voiceSource?.src === src) this.voiceSource = null;
+      if (this.voices.get(speaker)?.src === src) this.voices.delete(speaker);
     };
-    return end - start;
+    this.voiceLog.push({ speaker, url, start, length });
+    if (this.voiceLog.length > 60) this.voiceLog.shift();
+    return length;
   }
 
-  /** Keep the current voice line attached to the moving enemy. */
-  updateVoicePosition(pos: THREE.Vector3): void {
-    const v = this.voiceSource;
-    if (!v || !this.ctx || !v.panner.positionX) return;
+  isSpeaking(speaker: string): boolean {
+    return this.voices.has(speaker);
+  }
+
+  /** Keep a speaker's current line attached to the moving character. */
+  updateVoicePosition(speaker: string, pos: THREE.Vector3): void {
+    const panner = this.voices.get(speaker)?.panner;
+    if (!panner || !this.ctx || !panner.positionX) return;
     const t = this.ctx.currentTime;
-    v.panner.positionX.setTargetAtTime(pos.x, t, 0.05);
-    v.panner.positionY.setTargetAtTime(pos.y, t, 0.05);
-    v.panner.positionZ.setTargetAtTime(pos.z, t, 0.05);
+    panner.positionX.setTargetAtTime(pos.x, t, 0.05);
+    panner.positionY.setTargetAtTime(pos.y, t, 0.05);
+    panner.positionZ.setTargetAtTime(pos.z, t, 0.05);
   }
 
-  stopVoice(): void {
-    if (this.voiceSource) {
+  /** Stop one speaker, or everyone when no speaker is given. */
+  stopVoice(speaker?: string): void {
+    for (const id of speaker ? [speaker] : [...this.voices.keys()]) {
+      const v = this.voices.get(id);
+      if (!v) continue;
+      this.voices.delete(id);
       try {
-        this.voiceSource.src.stop();
+        v.src.stop();
       } catch {
         /* already stopped */
       }
-      this.voiceSource = null;
     }
   }
 
   /** Capture: VERY loud, non-spatial, slightly distorted. */
-  playCatch(url: string): number {
+  playCatch(speaker: string, url: string | null, slice?: { start: number; end: number }): number {
     if (!this.ctx) return 0;
     this.stopVoice();
-    const buf = this.buffers.get(url);
+    const buf = url ? this.buffers.get(url) : undefined;
     const ctx = this.ctx;
     const shaper = ctx.createWaveShaper();
     const curve = new Float32Array(1024);
@@ -406,10 +439,9 @@ export class AudioSystem {
     }
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(shaper);
-    src.start();
-    this.voiceSource = { src, panner: ctx.createPanner(), gain: g };
-    return buf.duration;
+    const fade = ctx.createGain();
+    src.connect(fade).connect(shaper);
+    return this.startSlice(speaker, url!, src, fade, 1, null, slice);
   }
 
   duck(on: boolean): void {

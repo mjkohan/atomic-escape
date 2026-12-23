@@ -20,8 +20,8 @@ npm run dev        # http://127.0.0.1:5188
 | mouse | drag on the right side | look |
 | Shift | دویدن | sprint |
 | E | تعامل | interact: doors, lockers, keys |
-| Q (hold) | خر زدن (hold) | lower the Anti-Revolutionary Meter |
-| F | 🔦 | flashlight |
+| Q (hold) | خر زدن (hold) | lower the Anti-Revolutionary Meter (Jamshid only) |
+| F | 🔦 | flashlight, or the phone light in Zeyno's mode |
 | Esc | ❚❚ | pause |
 
 ## Production build
@@ -62,6 +62,10 @@ npm test           # desktop and mobile gameplay flows
 
 ## Content
 
-- **Enemy roster:** `src/content/enemies.ts`. Add an entry, a GLB in `public/models/` and a portrait in `public/ui/<id>.jpg` to add a new selectable enemy.
-- **Voice clips:** `public/audio/`. Barks play a random clip and a random 2.5–4.5 s slice of it.
+- **Enemy roster:** `src/content/enemies.ts`. Add an entry, a GLB in `public/models/` and a portrait in `public/ui/<id>.jpg` to add a new selectable enemy. One enemy is active per run, and its `mode` sets the rules:
+  - `keys` (Jamshid): torch from the start, find the office key, then the exit key.
+  - `phone` (Zeyno): bright map, no light. Taking the phone from Sediq's office causes a blackout. The phone light raises the exposure counter and makes the player visible; in the dark only touching Zeyno is fatal. Yazdan, in class B or C, trades the exit key for music.
+- **Voice clips:** `public/audio/`, listed per character in `enemies.ts`. Every line plays a random 5-second segment (`src/audio/voiceSegments.ts`). Recordings shorter than 5 seconds are never cut or picked. Yazdan's `nearWhole`, `transferClip` and `doneClip` are played whole.
+- **Lighting per mode:** the `LIGHTING` table in `src/world/Level.ts`. Exposure rates: `EXPOSURE` in `src/game/Game.ts`.
+- **Characters:** Zeyno and Yazdan are built from Jamshid's rig by `art/build_characters.py`; the command is at the top of the file.
 - **3D models:** made in Blender (`public/models/jamshid.glb`, `public/models/props.glb`).

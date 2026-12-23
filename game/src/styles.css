@@ -454,7 +454,9 @@ table.records td.mode { color: var(--muted); font-size: 0.8rem; }
   border: 1px solid rgba(232, 198, 106, 0.4);
   border-radius: 4px;
   animation: toast 2.6s ease-out forwards;
-  white-space: nowrap;
+  width: max-content;
+  max-width: 88vw;
+  text-align: center;
 }
 @keyframes toast { 0% { opacity: 0; translate: 0 8px; } 10%, 75% { opacity: 1; translate: 0 0; } 100% { opacity: 0; } }
 
@@ -626,3 +628,19 @@ body.touch .hud-meter { width: min(300px, 40vw); }
 @media (prefers-reduced-motion: reduce) {
   .caught-text, .subtitle.loud, .atom::before, .atom::after { animation: none; }
 }
+
+/* ---------- phone mode (Zeyno) ---------- */
+.transfer {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  transform: translateX(-50%);
+  width: min(260px, 50vw);
+  text-align: center;
+  font-weight: 700;
+  color: #bfe0ff;
+  text-shadow: 0 1px 4px #000;
+}
+.transfer-track { height: 8px; margin-top: 6px; border: 1px solid rgba(150, 200, 255, 0.5); border-radius: 4px; background: rgba(0, 0, 0, 0.6); overflow: hidden; }
+#transfer-fill { height: 100%; width: 0; background: linear-gradient(270deg, #7ab8ff, #3f7fd0); }
+body.phone-mode #btn-study, body.no-light #btn-flash { display: none; }

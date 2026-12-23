@@ -6,15 +6,16 @@ import type { Level } from '../world/Level';
 import type { Locker } from '../world/Interactables';
 import type { NavNode } from '../world/NavGraph';
 import type { Player } from './Player';
+import { standInFigure } from './figure';
 
 export type EnemyStateName = 'wander' | 'patrol' | 'investigate' | 'alert' | 'chase' | 'search' | 'hunt' | 'catch';
 
 export interface EnemyContext {
   level: Level;
   player: Player;
-  /** 0..100 Anti-Revolutionary Meter. */
+  /** 0..100: Anti-Revolutionary Meter, or the exposure counter in phone mode. */
   meter: number;
-  /** True once the player holds any key: until then he only wanders and talks. */
+  /** True once the player holds any key (or the phone, in phone mode): until then the enemy only wanders and talks. */
   hunting: boolean;
   rnd: () => number;
 }
@@ -37,6 +38,8 @@ export interface EnemyState {
 }
 
 type AnimName = 'Idle' | 'Walk' | 'Run' | 'TurnLeft' | 'TurnRight' | 'Search' | 'Catch';
+
+const LIGHT_GRACE = 3;
 
 const tmpV = new THREE.Vector3();
 
@@ -67,6 +70,8 @@ export class Enemy {
   private stepAccum = 0;
   private barkCooldown = 6;
   private turnAnimTimer = 0;
+  /** Seconds before a light-sensing enemy reacts after the blackout, so the player can move away. */
+  private grace = LIGHT_GRACE;
   readonly states: Record<EnemyStateName, EnemyState>;
   /** Eye height for sight lines. */
   readonly eyeHeight = 1.7;
@@ -115,20 +120,10 @@ export class Enemy {
     }
   }
 
-  /** Fallback only used if the GLB is missing: a jointed figure so the game stays playable. */
+  /** Fallback only used if the GLB is missing. */
   private setupProcedural(): void {
-    const g = new THREE.Group();
-    const coat = new THREE.MeshStandardMaterial({ color: this.def.tint, roughness: 0.9 });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xb98a6a, roughness: 0.6 });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.8, 6, 12), coat);
-    body.position.y = 1.0;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), skin);
-    head.position.y = 1.68;
-    head.scale.set(0.9, 1.15, 1);
-    g.add(body, head);
-    g.traverse((o) => ((o as THREE.Mesh).castShadow = true));
-    this.root.add(g);
-    this.procedural = g;
+    this.procedural = standInFigure(this.def.tint);
+    this.root.add(this.procedural);
   }
 
   spawn(pos: THREE.Vector3, ctx: EnemyContext): void {
@@ -136,6 +131,7 @@ export class Enemy {
     this.root.position.copy(pos);
     this.lastProgressPos.copy(pos);
     this.timeSinceSeen = 999;
+    this.grace = LIGHT_GRACE;
     this.sawHideIn = null;
     this.path = [];
     this.barkCooldown = 8 + ctx.rnd() * 6;
@@ -160,6 +156,7 @@ export class Enemy {
   canSee(ctx: EnemyContext): boolean {
     const p = ctx.player;
     if (p.hiddenIn) return false;
+    if (this.def.sensesLightOnly && (!p.lightActive || this.grace > 0)) return false;
     const dx = p.position.x - this.position.x;
     const dz = p.position.z - this.position.z;
     const dist = Math.hypot(dx, dz);
@@ -338,6 +335,11 @@ export class Enemy {
     // no key yet: harmless, he just wanders and talks
     if (!ctx.hunting) {
       if (this.state.name !== 'wander' && this.state.name !== 'catch') this.setState('wander', ctx);
+    } else if (this.def.sensesLightOnly) {
+      // blind to anything but light: patrols until a light or a full counter gives the player away
+      this.grace -= dt;
+      if (this.state.name === 'wander') this.setState('patrol', ctx);
+      if (this.state.name !== 'catch' && this.grace <= 0 && this.catchCheck(ctx)) this.triggerCatch(ctx);
     } else if (!ctx.player.hiddenIn && (this.state.name === 'wander' || this.state.name === 'patrol')) {
       // player holds a key: he follows and haunts them
       this.setState('hunt', ctx);
@@ -699,7 +701,8 @@ class HuntState implements EnemyState {
       e.setState('chase', ctx);
       return;
     }
-    if (!ctx.hunting || ctx.player.hiddenIn) {
+    const lostTrack = !!e.def.sensesLightOnly && ctx.meter < 99.5;
+    if (!ctx.hunting || ctx.player.hiddenIn || lostTrack) {
       e.lastKnown.copy(ctx.player.position);
       e.setState('search', ctx);
       return;
